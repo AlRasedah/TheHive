@@ -79,7 +79,7 @@ lazy val scalligraph = (project in file("ScalliGraph"))
 
 lazy val thehive = (project in file("."))
   .enablePlugins(PlayScala)
-  .dependsOn(thehiveCore, thehiveCortex, thehiveMisp, thehiveFrontend, thehiveMigration)
+  .dependsOn(thehiveCore, thehiveCortex, thehiveMisp, thehiveWazuh, thehiveFrontend, thehiveMigration)
   .settings(
     name := "thehive",
     version := thehiveVersion,
@@ -107,6 +107,7 @@ lazy val thehive = (project in file("."))
       (clean in thehiveFrontend).value
       (clean in thehiveCortex).value
       (clean in thehiveMisp).value
+      (clean in thehiveWazuh).value
       (clean in cortexClient).value
       (clean in mispClient).value
       (clean in thehiveMigration).value
@@ -121,6 +122,7 @@ lazy val thehive = (project in file("."))
       (test in Test in thehiveFrontend).value
       (test in Test in thehiveCortex).value
       (test in Test in thehiveMisp).value
+      (test in Test in thehiveWazuh).value
       (test in Test in cortexClient).value
       (test in Test in mispClient).value
       (test in Test in thehiveMigration).value
@@ -135,6 +137,7 @@ lazy val thehive = (project in file("."))
       (testQuick in Test in thehiveFrontend).evaluated
       (testQuick in Test in thehiveCortex).evaluated
       (testQuick in Test in thehiveMisp).evaluated
+      (testQuick in Test in thehiveWazuh).evaluated
       (testQuick in Test in cortexClient).evaluated
       (testQuick in Test in mispClient).evaluated
       (testQuick in Test in thehiveMigration).evaluated
@@ -316,6 +319,20 @@ lazy val thehiveMisp = (project in file("misp/connector"))
     name := "thehive-misp",
     version := thehiveVersion,
     libraryDependencies ++= Seq(
+      specs      % Test,
+      playMockws % Test
+    )
+  )
+
+lazy val thehiveWazuh = (project in file("wazuh/connector"))
+  .dependsOn(thehiveCore)
+  .dependsOn(clientCommon)
+  .dependsOn(thehiveCore % "test -> test")
+  .settings(
+    name := "thehive-wazuh",
+    version := thehiveVersion,
+    libraryDependencies ++= Seq(
+      ws,
       specs      % Test,
       playMockws % Test
     )
