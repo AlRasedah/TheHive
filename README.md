@@ -18,15 +18,56 @@ A Wazuh-first security incident response platform by [Al-Rasedah Technology](htt
 
 Set up the Wazuh side and the SOAR configuration with [wazuh/README.md](wazuh/README.md).
 
-## Build
+## Try it
 
-Requirements: JDK 11, sbt 1.4, Node.js and bower for the frontend. The `ScalliGraph` submodule is the
-graph database layer of TheHive 4:
+### 1. Get the server
+
+Either download it: on GitHub, open **Actions > Build Al-Rasedah SOAR**, pick the latest green run and
+download **al-rasedah-soar** under *Artifacts*. GitHub wraps it in a zip: unzip it to get
+`thehive4-4.1.24-1.zip`.
+
+Or build it. You need JDK 11, [sbt](https://www.scala-sbt.org/download), Node.js and Python 3:
 
 ```bash
-git submodule update --init   # or clone https://github.com/TheHive-Project/ScalliGraph at the pinned commit
+git clone --recurse-submodules -b claude/ecstatic-dirac-qhx4xs https://github.com/AlRasedah/TheHive.git
+cd TheHive
+npm install -g grunt-cli bower
+sbt "thehive/Universal/packageBin"     # writes target/universal/thehive4-4.1.24-1.zip
+```
+
+### 2. Run it with a test Wazuh
+
+The repository has a mock Wazuh API and a test configuration, so no Wazuh server is needed. From the
+repository folder, in three terminals:
+
+```bash
+python3 wazuh/mock/mock-wazuh-api.py      # fake Wazuh API on port 55000, 7 demo agents
+```
+
+```bash
+unzip thehive4-4.1.24-1.zip
+thehive4-4.1.24-1/bin/thehive -Dconfig.file=wazuh/mock/test.conf
+```
+
+```bash
+wazuh/mock/seed.sh     # once the server says "Listening for HTTP on /0.0.0.0:9000"
+```
+
+Open <http://127.0.0.1:9000> and sign in as `analyst@soc.local` / `Analyst-123`. You will find four Wazuh
+alerts, one of them already turned into case #1. Open it and click **Wazuh response** to block the attacker's
+IP on the agent. The **Wazuh response** page lists the agents and every response that was run. The commands
+the mock received are at <http://127.0.0.1:55000/_mock/active-responses>.
+
+The administrator account is `admin@thehive.local` / `secret`. Data is kept in
+`thehive4-4.1.24-1/soar-test-data`: delete that folder to start over.
+
+To connect a real Wazuh server instead, follow [wazuh/README.md](wazuh/README.md).
+
+### Development
+
+```bash
+sbt "thehiveWazuh/test"    # connector tests
 sbt compile
-sbt "thehiveWazuh/test"
 ```
 
 Packages are built as for TheHive 4 (`sbt Debian/packageBin`, `sbt Rpm/packageBin`, `sbt Docker/publishLocal`).

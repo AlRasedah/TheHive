@@ -12,8 +12,7 @@ scalaVersion in ThisBuild := scala212
 crossScalaVersions in ThisBuild := supportedScalaVersions
 resolvers in ThisBuild ++= Seq(
   Resolver.mavenLocal,
-  "Oracle Released Java Packages" at "https://download.oracle.com/maven",
-  "TheHive project repository" at "https://dl.bintray.com/thehive-project/maven/"
+  "Oracle Released Java Packages" at "https://download.oracle.com/maven"
 )
 scalacOptions in ThisBuild ++= Seq(
   "-encoding",
