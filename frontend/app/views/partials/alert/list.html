@@ -249,6 +249,12 @@
                                                 <i class="text-info fa fa-envelope-open-o"></i>
                                             </a>
                                             <a class="btn btn-icon btn-clear" href
+                                                ng-click="openWazuhResponse('alert', event._id)" uib-tooltip="Wazuh active response"
+                                                ng-if="event.type === 'wazuh' && isWazuhEnabled()"
+                                                if-permission="manageAction">
+                                                <i class="text-warning fa fa-shield"></i>
+                                            </a>
+                                            <a class="btn btn-icon btn-clear" href
                                                 ng-click="$vm.getResponders(event, true)" uib-tooltip="Run responders"
                                                 ng-if="appConfig.connectors.cortex.enabled"
                                                 if-permission="manageAction">

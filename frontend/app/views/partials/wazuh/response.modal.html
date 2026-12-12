@@ -1,0 +1,172 @@
+<div class="modal-header ar-modal-header">
+    <h3 class="modal-title">
+        <i class="fa fa-shield"></i> Wazuh active response
+    </h3>
+    <div class="ar-context" ng-if="$dialog.context">
+        <span class="text-muted">{{$dialog.context.contextType}}</span>
+        <strong>{{$dialog.context.title}}</strong>
+        <span class="label label-default ml-xxs" ng-repeat="rule in $dialog.context.rules">rule {{rule}}</span>
+    </div>
+</div>
+
+<div class="modal-body ar-modal-body">
+    <div ng-if="$dialog.loading" class="text-center vpad10">
+        <i class="fa fa-circle-o-notch fa-spin"></i> Loading Wazuh servers and commands...
+    </div>
+
+    <div ng-if="!$dialog.loading && $dialog.servers.length === 0" class="alert alert-warning">
+        No Wazuh server is configured for your organisation. Ask your administrator to add one in the
+        <code>wazuh.servers</code> configuration.
+    </div>
+
+    <!-- Step 1: form -->
+    <form name="arForm" ng-if="!$dialog.loading && $dialog.servers.length > 0 && $dialog.step === 'form'" novalidate>
+        <div class="row">
+            <div class="col-sm-4 form-group">
+                <label class="control-label">Wazuh server</label>
+                <select class="form-control" ng-model="$dialog.state.server" ng-change="$dialog.onServerChange()"
+                    ng-options="s.name as (s.name + (s.status !== 'OK' ? ' (' + s.status + ')' : '')) for s in $dialog.servers">
+                    <option value="">-- select --</option>
+                </select>
+            </div>
+            <div class="col-sm-8 form-group">
+                <label class="control-label">Command</label>
+                <select class="form-control" ng-model="$dialog.state.command" ng-change="$dialog.onCommandChange()"
+                    ng-options="c as c.label for c in $dialog.commands track by c.name">
+                </select>
+                <p class="help-block" ng-if="$dialog.state.command">
+                    {{$dialog.state.command.description}}
+                    <span class="ar-platform" ng-repeat="p in $dialog.state.command.platforms">{{p}}</span>
+                    <code class="ml-xxs">{{$dialog.state.command.command}}</code>
+                </p>
+            </div>
+        </div>
+
+        <div class="form-group" ng-if="$dialog.state.command.parameter">
+            <label class="control-label">{{$dialog.parameterLabel()}} <small class="text-muted">({{$dialog.state.command.parameter}})</small></label>
+            <input type="text" class="form-control" ng-model="$dialog.state.value" placeholder="{{$dialog.parameterLabel()}}" required>
+            <div class="ar-suggestions" ng-if="$dialog.suggestions().length > 0">
+                <span class="text-muted">From this {{$dialog.context.contextType | lowercase}}:</span>
+                <a href class="ar-chip" ng-repeat="s in $dialog.suggestions()" ng-click="$dialog.state.value = s"
+                    ng-class="{'active': $dialog.state.value === s}">{{s}}</a>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="control-label">
+                Target agents
+                <span class="badge ar-badge">{{$dialog.state.allAgents ? 'all' : $dialog.selectedAgents().length}}</span>
+            </label>
+            <div class="ar-selected" ng-if="!$dialog.state.allAgents && $dialog.selectedAgents().length > 0">
+                <span class="ar-chip active" ng-repeat="a in $dialog.selectedAgents() | orderBy:'id'">
+                    {{a.id}} {{a.name}}
+                    <a href ng-click="$dialog.toggleAgent(a)"><i class="fa fa-times"></i></a>
+                </span>
+            </div>
+            <div class="ar-agent-toolbar" ng-if="!$dialog.state.allAgents">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-addon"><i class="fa fa-search"></i></span>
+                    <input type="text" class="form-control" placeholder="Search agents (name, IP, ID)"
+                        ng-model="$dialog.state.search" ng-model-options="{debounce: 400}" ng-change="$dialog.loadAgents()">
+                </div>
+                <select class="form-control input-sm" ng-model="$dialog.state.status" ng-change="$dialog.loadAgents()">
+                    <option value="">Any status</option>
+                    <option value="active">Active</option>
+                    <option value="disconnected">Disconnected</option>
+                    <option value="never_connected">Never connected</option>
+                </select>
+            </div>
+            <div class="ar-agent-list" ng-if="!$dialog.state.allAgents">
+                <div ng-if="$dialog.loadingAgents" class="text-muted vpad10"><i class="fa fa-circle-o-notch fa-spin"></i> Loading agents...</div>
+                <table class="table table-condensed table-hover" ng-if="!$dialog.loadingAgents">
+                    <tbody>
+                        <tr ng-repeat="agent in $dialog.agents" ng-click="$dialog.toggleAgent(agent)" class="clickable"
+                            ng-class="{'ar-row-selected': $dialog.selected[agent.id]}">
+                            <td style="width: 24px"><i class="fa" ng-class="$dialog.selected[agent.id] ? 'fa-check-square text-primary' : 'fa-square-o'"></i></td>
+                            <td class="text-mono">{{agent.id}}</td>
+                            <td><strong>{{agent.name}}</strong></td>
+                            <td class="text-mono">{{agent.ip}}</td>
+                            <td>{{agent.os.name}} <span class="text-muted">{{agent.os.version}}</span></td>
+                            <td><span class="ar-status ar-status-{{agent.status}}">{{agent.status}}</span></td>
+                            <td>
+                                <span class="text-warning" ng-if="!$dialog.isCompatible(agent)" uib-tooltip="This command is not meant for this platform">
+                                    <i class="fa fa-exclamation-triangle"></i>
+                                </span>
+                            </td>
+                        </tr>
+                        <tr ng-if="$dialog.agents.length === 0">
+                            <td colspan="7" class="text-muted">No agent found</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="checkbox">
+                <label class="text-danger">
+                    <input type="checkbox" ng-model="$dialog.state.allAgents"> Run on <strong>all agents</strong> of this server
+                </label>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="control-label">Justification <small class="text-muted">(recorded in the response history)</small></label>
+            <textarea class="form-control" rows="2" ng-model="$dialog.state.comment" placeholder="Why is this response needed?"></textarea>
+        </div>
+    </form>
+
+    <!-- Step 2: confirmation -->
+    <div ng-if="$dialog.step === 'confirm'">
+        <div class="alert alert-warning">
+            <i class="fa fa-exclamation-triangle"></i>
+            This sends a command to Wazuh agents. It runs immediately on the endpoints.
+        </div>
+        <dl class="dl-horizontal ar-summary">
+            <dt>Wazuh server</dt><dd>{{$dialog.state.server}}</dd>
+            <dt>Command</dt><dd>{{$dialog.state.command.label}} <code>{{$dialog.state.command.command}}</code></dd>
+            <dt ng-if="$dialog.state.command.parameter">{{$dialog.parameterLabel()}}</dt>
+            <dd ng-if="$dialog.state.command.parameter"><code>{{$dialog.state.value}}</code></dd>
+            <dt>Agents</dt>
+            <dd>
+                <strong class="text-danger" ng-if="$dialog.state.allAgents">All agents</strong>
+                <span ng-if="!$dialog.state.allAgents" ng-repeat="a in $dialog.selectedAgents() | orderBy:'id'">{{a.id}} {{a.name}}{{$last ? '' : ', '}}</span>
+            </dd>
+            <dt ng-if="$dialog.context">Recorded in</dt>
+            <dd ng-if="$dialog.context">{{$dialog.context.contextType}} {{$dialog.context.title}}</dd>
+            <dt ng-if="$dialog.state.comment">Justification</dt>
+            <dd ng-if="$dialog.state.comment">{{$dialog.state.comment}}</dd>
+        </dl>
+    </div>
+
+    <!-- Step 3: result -->
+    <div ng-if="$dialog.step === 'result'">
+        <div class="alert" ng-class="{'alert-success': $dialog.result.status === 'Success', 'alert-warning': $dialog.result.status === 'PartialFailure', 'alert-danger': $dialog.result.status === 'Failure'}">
+            <strong>{{$dialog.result.status}}</strong>: {{$dialog.result.result.message}}
+        </div>
+        <dl class="dl-horizontal ar-summary">
+            <dt>Sent to</dt>
+            <dd>{{$dialog.result.result.affectedAgents.join(', ') || 'none'}}</dd>
+            <dt ng-if="$dialog.result.result.failedAgents.length">Failed</dt>
+            <dd ng-if="$dialog.result.result.failedAgents.length">
+                <div ng-repeat="f in $dialog.result.result.failedAgents">{{f.id.join ? f.id.join(', ') : f.id}}: {{f.error.message || f.error}}</div>
+            </dd>
+            <dt ng-if="$dialog.context">Recorded in</dt>
+            <dd ng-if="$dialog.context">{{$dialog.context.contextType}} {{$dialog.context.title}}</dd>
+        </dl>
+    </div>
+</div>
+
+<div class="modal-footer">
+    <button class="btn btn-default pull-left" type="button" ng-click="$dialog.close()">{{$dialog.step === 'result' ? 'Close' : 'Cancel'}}</button>
+
+    <span class="text-muted ar-validation" ng-if="$dialog.step === 'form' && !$dialog.loading && $dialog.servers.length > 0">{{$dialog.validationError()}}</span>
+    <button class="btn btn-primary" type="button" ng-if="$dialog.step === 'form'"
+        ng-disabled="$dialog.loading || $dialog.validationError()" ng-click="$dialog.review()">
+        Review <i class="fa fa-arrow-right"></i>
+    </button>
+
+    <button class="btn btn-default" type="button" ng-if="$dialog.step === 'confirm'" ng-disabled="$dialog.running" ng-click="$dialog.back()">
+        <i class="fa fa-arrow-left"></i> Back
+    </button>
+    <button class="btn btn-danger" type="button" ng-if="$dialog.step === 'confirm'" ng-disabled="$dialog.running" ng-click="$dialog.run()">
+        <i class="fa" ng-class="$dialog.running ? 'fa-circle-o-notch fa-spin' : 'fa-bolt'"></i> Run active response
+    </button>
+</div>

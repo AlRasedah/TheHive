@@ -9,7 +9,11 @@
             </button>
 
             <a class="navbar-brand" ui-sref="{{currentUser.homeState}}">
-                <img alt="TheHive" src="images/logo.white.svg">
+                <img alt="Al-Rasedah" src="images/alrasedah-symbol.svg" class="brand-symbol">
+                <span class="brand-text">
+                    <strong>Al-Rasedah</strong>
+                    <small>SOAR</small>
+                </span>
             </a>
         </div>
 
@@ -39,6 +43,12 @@
                     <a href ui-sref="app.alert-list">
                         Alerts
                         <span class="badge alert-danger">{{unreadAlertCount || 0}}</span>
+                    </a>
+                </li>
+                <li class="hdivider hidden-xs" ng-if="$root.isWazuhEnabled()"></li>
+                <li ui-sref-active="active" ng-if="$root.isWazuhEnabled()">
+                    <a ui-sref="app.wazuh">
+                        <i class="fa fa-shield"></i> Wazuh response
                     </a>
                 </li>
                 <li class="hdivider hidden-xs"></li>

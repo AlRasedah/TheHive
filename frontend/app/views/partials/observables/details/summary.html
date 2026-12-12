@@ -13,6 +13,13 @@
                     </a>
                 </span>
 
+                <span class="ml-xxs action-button" if-permission="manageAction" allowed="{{userPermissions}}" ng-if="isWazuhEnabled()">
+                    <a href class="text-primary noline nowrap" ng-click="openWazuhResponse('observable', artifact._id, {value: artifact.data})">
+                        <i class="text-warning fa fa-shield"></i>
+                        Wazuh response
+                    </a>
+                </span>
+
                 <span class="ml-xxs action-button" if-permission="manageAction" allowed="{{userPermissions}}" ng-if="appConfig.connectors.cortex.enabled">
                     <a href class="text-primary noline nowrap" ng-click="getObsResponders(artifact, true)">
                         <i class="text-primary fa fa-cog"></i>
