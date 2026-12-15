@@ -1,0 +1,140 @@
+<div class="wazuh-center">
+    <div class="wz-page-header">
+        <div>
+            <p class="ar-eyebrow">Wazuh response center</p>
+            <h2>Agents &amp; active response</h2>
+            <hr class="ar-rule">
+        </div>
+        <div class="wz-page-actions">
+            <button class="btn btn-default" ng-click="$vm.refresh()" ng-disabled="$vm.loading">
+                <i class="fa fa-refresh" ng-class="{'fa-spin': $vm.loading}"></i> Refresh
+            </button>
+            <button class="btn btn-primary" ng-click="$vm.respond()" if-permission="manageAction" ng-disabled="$vm.servers.length === 0">
+                <i class="fa fa-bolt"></i> New active response
+            </button>
+        </div>
+    </div>
+
+    <div class="alert alert-warning" ng-if="!$vm.loading && $vm.servers.length === 0">
+        No Wazuh server is configured for your organisation. Alerts can still be received from the Wazuh integration,
+        but active responses need a server in the <code>wazuh.servers</code> configuration.
+    </div>
+
+    <div class="wz-servers">
+        <div class="wz-server-card" ng-repeat="server in $vm.servers" ng-class="'wz-server-' + (server.status | lowercase)">
+            <div class="wz-server-name">
+                <span class="wz-dot"></span>
+                <strong>{{server.name}}</strong>
+                <span class="text-muted" ng-if="server.version">Wazuh {{server.version}}</span>
+            </div>
+            <div class="text-muted small">{{server.hostname || server.status}}</div>
+            <div class="small text-danger" ng-if="server.error">{{server.error}}</div>
+            <a class="small" ng-if="server.dashboard" ng-href="{{server.dashboard}}" target="_blank" rel="noopener">
+                <i class="fa fa-external-link"></i> Wazuh dashboard
+            </a>
+        </div>
+        <div class="wz-kpi" ng-if="$vm.servers.length > 0">
+            <div><span class="wz-kpi-value">{{$vm.agents.length}}</span><span class="wz-kpi-label">agents listed</span></div>
+            <div><span class="wz-kpi-value text-success">{{$vm.counts().active || 0}}</span><span class="wz-kpi-label">active</span></div>
+            <div><span class="wz-kpi-value text-danger">{{$vm.counts().disconnected || 0}}</span><span class="wz-kpi-label">disconnected</span></div>
+            <div><span class="wz-kpi-value">{{$vm.counts().never_connected || 0}}</span><span class="wz-kpi-label">never connected</span></div>
+        </div>
+    </div>
+
+    <uib-tabset class="wz-tabs">
+        <uib-tab heading="Agents">
+            <div class="wz-toolbar">
+                <select class="form-control input-sm" ng-model="$vm.filter.server" ng-change="$vm.loadAgents()"
+                    ng-options="s.name as s.name for s in $vm.servers" ng-if="$vm.servers.length > 1"></select>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-addon"><i class="fa fa-search"></i></span>
+                    <input type="text" class="form-control" placeholder="Search agents (name, IP, ID, OS)" ng-model="$vm.filter.search"
+                        ng-model-options="{debounce: 400}" ng-change="$vm.loadAgents()">
+                </div>
+                <select class="form-control input-sm" ng-model="$vm.filter.status" ng-change="$vm.loadAgents()">
+                    <option value="">Any status</option>
+                    <option value="active">Active</option>
+                    <option value="disconnected">Disconnected</option>
+                    <option value="pending">Pending</option>
+                    <option value="never_connected">Never connected</option>
+                </select>
+            </div>
+            <table class="table table-hover wz-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>IP address</th>
+                        <th>Operating system</th>
+                        <th>Groups</th>
+                        <th>Version</th>
+                        <th>Status</th>
+                        <th>Last keep alive</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr ng-if="$vm.loadingAgents">
+                        <td colspan="9" class="text-muted"><i class="fa fa-circle-o-notch fa-spin"></i> Loading agents...</td>
+                    </tr>
+                    <tr ng-repeat="agent in $vm.agents" ng-if="!$vm.loadingAgents">
+                        <td class="text-mono">{{agent.id}}</td>
+                        <td><strong>{{agent.name}}</strong> <small class="text-muted" ng-if="agent.node_name">{{agent.node_name}}</small></td>
+                        <td class="text-mono">{{agent.ip}}</td>
+                        <td>{{agent.os.name}} <span class="text-muted">{{agent.os.version}}</span></td>
+                        <td><span class="label label-default mr-xxs" ng-repeat="g in agent.group">{{g}}</span></td>
+                        <td class="text-muted wz-nowrap">{{agent.version}}</td>
+                        <td><span class="ar-status ar-status-{{agent.status}}">{{agent.status}}</span></td>
+                        <td class="text-muted wz-nowrap">{{agent.lastKeepAlive | amTimeAgo}}</td>
+                        <td class="text-right">
+                            <button class="btn btn-xs btn-primary" ng-click="$vm.respond(agent)" if-permission="manageAction">
+                                <i class="fa fa-bolt"></i> Respond
+                            </button>
+                        </td>
+                    </tr>
+                    <tr ng-if="!$vm.loadingAgents && $vm.agents.length === 0">
+                        <td colspan="9" class="text-muted">No agent found</td>
+                    </tr>
+                </tbody>
+            </table>
+        </uib-tab>
+
+        <uib-tab heading="Response history ({{$vm.history.length}})">
+            <table class="table table-hover wz-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Analyst</th>
+                        <th>Command</th>
+                        <th>Target</th>
+                        <th>Agents</th>
+                        <th>Status</th>
+                        <th>From</th>
+                        <th>Justification</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr ng-repeat="action in $vm.history">
+                        <td class="nowrap">{{action._createdAt | showDate}}</td>
+                        <td><user user-id="action._createdBy" icon-only="false"></user></td>
+                        <td><strong>{{action.commandName}}</strong><br><small class="text-muted">{{action.server}}</small></td>
+                        <td class="text-mono">{{$vm.parameterValue(action)}}</td>
+                        <td class="text-mono">{{action.agents.length ? action.agents.join(', ') : 'all'}}</td>
+                        <td>
+                            <span class="ar-result ar-result-{{action.status | lowercase}}" uib-tooltip="{{action.result.message}}">{{action.status}}</span>
+                        </td>
+                        <td>
+                            <a ng-if="action.contextType === 'Case'" ui-sref="app.case.details({caseId: action.contextId})">Case</a>
+                            <span ng-if="action.contextType && action.contextType !== 'Case'">{{action.contextType}}</span>
+                            <span ng-if="!action.contextType" class="text-muted">Agents page</span>
+                        </td>
+                        <td class="text-muted">{{action.comment}}</td>
+                    </tr>
+                    <tr ng-if="$vm.history.length === 0">
+                        <td colspan="8" class="text-muted">No active response has been run yet</td>
+                    </tr>
+                </tbody>
+            </table>
+        </uib-tab>
+    </uib-tabset>
+</div>

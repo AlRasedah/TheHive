@@ -46,3 +46,6 @@ tmp
 metals.sbt
 
 .jvmopts
+
+# Python
+__pycache__/

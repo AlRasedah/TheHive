@@ -2,7 +2,9 @@
 <html ng-app="thehive">
   <head>
     <meta charset="utf-8">
-    <title ng-bind="'TheHive' + (title ? ' - ' + title : '')"></title>
+    <title ng-bind="'Al-Rasedah SOAR' + (title ? ' - ' + title : '')">Al-Rasedah SOAR</title>
+    <meta name="theme-color" content="#090c16">
+    <link rel="icon" type="image/svg+xml" href="images/alrasedah-symbol.svg" />
 
     <meta name="description" content="">
     <meta name="viewport" content="width=device-width">
@@ -55,6 +57,7 @@
     <link rel="stylesheet" href="styles/directives/page-sizer.css"/>
     <link rel="stylesheet" href="styles/directives/user.css"/>
     <link rel="stylesheet" href="styles/components/tag.css"/>
+    <link rel="stylesheet" href="styles/alrasedah.css"/>
     <!-- endbuild -->
 
     <style>
@@ -63,7 +66,7 @@
 
   </head>
   <body ng-cloak class="hold-transition skin-blue layout-top-nav">
-    <page-loader flag="isLoading" bg-color="#ecf0f5"></page-loader>
+    <page-loader flag="isLoading" bg-color="#fbfaf7"></page-loader>
     <div ui-view></div>
 
     <!-- build:js(.) scripts/vendor.js -->
@@ -222,6 +225,8 @@
     <script src="scripts/controllers/RootCtrl.js"></script>
     <script src="scripts/controllers/SearchCtrl.js"></script>
     <script src="scripts/controllers/SettingsCtrl.js"></script>
+    <script src="scripts/controllers/wazuh/WazuhCtrl.js"></script>
+    <script src="scripts/controllers/wazuh/WazuhResponseModalCtrl.js"></script>
     <script src="scripts/directives/affixer.js"></script>
     <script src="scripts/directives/alert-duration.js"></script>
     <script src="scripts/directives/auto-focus.js"></script>
@@ -323,6 +328,7 @@
     <script src="scripts/services/api/UiSettingsSrv.js"></script>
     <script src="scripts/services/api/UserSrv.js"></script>
     <script src="scripts/services/api/VersionSrv.js"></script>
+    <script src="scripts/services/api/WazuhSrv.js"></script>
     <script src="scripts/services/common/Constants.js"></script>
     <script src="scripts/services/common/data/CaseArtifactSrv.js"></script>
     <script src="scripts/services/common/data/FileResource.js"></script>

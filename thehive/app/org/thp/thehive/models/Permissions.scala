@@ -4,7 +4,7 @@ import org.thp.scalligraph.auth.{Permission, PermissionDesc, Permissions => Perm
 
 object Permissions extends Perms {
   lazy val accessTheHiveFS: PermissionDesc          = PermissionDesc("accessTheHiveFS", "Access to TheHiveFS", "organisation")
-  lazy val manageAction: PermissionDesc             = PermissionDesc("manageAction", "Run Cortex responders ", "organisation")
+  lazy val manageAction: PermissionDesc             = PermissionDesc("manageAction", "Run responders (Cortex responders and Wazuh active responses)", "organisation")
   lazy val manageAlert: PermissionDesc              = PermissionDesc("manageAlert", "Manage alerts", "organisation")
   lazy val manageAnalyse: PermissionDesc            = PermissionDesc("manageAnalyse", "Run Cortex analyzer", "organisation")
   lazy val manageAnalyzerTemplate: PermissionDesc   = PermissionDesc("manageAnalyzerTemplate", "Manage analyzer templates", "admin")

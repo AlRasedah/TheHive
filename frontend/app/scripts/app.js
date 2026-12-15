@@ -546,6 +546,16 @@ angular.module('thehive', [
                     isSuperAdmin: false
                 }
             })
+            .state('app.wazuh', {
+                url: 'wazuh',
+                templateUrl: 'views/partials/wazuh/index.html',
+                controller: 'WazuhCtrl',
+                controllerAs: '$vm',
+                title: 'Wazuh response center',
+                guard: {
+                    isSuperAdmin: false
+                }
+            })
             .state('app.dashboards', {
                 url: 'dashboards',
                 templateUrl: 'views/partials/dashboard/list.html',

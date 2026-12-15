@@ -1,5 +1,54 @@
 # Change Log
 
+## Al-Rasedah SOAR: Wazuh connector and branding (2026-12-12, unreleased)
+
+Changes on the branch `claude/ecstatic-dirac-qhx4xs` of AlRasedah/TheHive, on top of
+TheHive 4.1.24. Not merged and not released. Development then moved to
+AlRasedah/wazuh-thehive-soar, which runs TheHive 4.1.24-1 unchanged next to a separate
+Wazuh SOAR service; this branch is kept as the first prototype. TheHive's AGPL-3.0
+licence and attribution are unchanged.
+
+### Added
+
+- **Wazuh connector** (`wazuh/connector`, module `thehiveWazuh`, on by default; cba5408):
+  - `POST /api/connector/wazuh/alert` turns a Wazuh alert into a TheHive alert: severity
+    from the rule level, MITRE ATT&CK and agent tags, observables, deduplication, and an
+    optional case at once from a configured rule level.
+  - `POST /api/connector/wazuh/active-response` runs a command from a catalog on Wazuh
+    agents (permission `manageAction`), records it as a `WazuhAction`, and logs it in the
+    case task or alert it was started from.
+  - Endpoints for agents, commands, status, history and context. Several Wazuh servers can
+    be configured, each limited to its organisations.
+  - Free tags default to the brand copper colour.
+- **Frontend** (ba567b6): a Wazuh response page (servers, agents, response history); an
+  active response dialog on alerts, cases and observables, with suggestions from the
+  context, an agent picker, a platform check and a confirmation step; the Al-Rasedah logo,
+  navy and copper theme, Inter and IBM Plex Sans Arabic fonts, login page, header, footer
+  and favicons.
+- **Wazuh side and docs** (8f114a1): `wazuh/integration/custom-alrasedah-soar.py`, the
+  manager's integration script; `wazuh/mock/mock-wazuh-api.py`, a mock Wazuh API for
+  testing; `wazuh/README.md`; a `wazuh` section in `conf/application.sample.conf`; the
+  README rewritten for the Al-Rasedah SOAR.
+- **Download and test** (63dfd9b): a GitHub Actions workflow
+  (`.github/workflows/build-soar.yml`) that builds the server zip as a downloadable
+  artifact; `wazuh/mock/test.conf`, `wazuh/mock/seed.sh` and four demo alerts to run the
+  SOAR against the mock API, documented in the README.
+
+### Changed
+
+- The ScalliGraph submodule points to the public TheHive-Project repository; npm uses
+  legacy peer resolution so the frontend installs on current npm; the Bintray resolver,
+  shut down in 2021, is removed (63dfd9b).
+- Python cache files are ignored, and two that were committed by mistake are removed
+  (63dfd9b, fd9b31c).
+
+### How it was verified
+
+- Unit test of the alert mapping: `WazuhAlertMapperTest`, with a sample sshd brute-force
+  alert.
+- This entry was written afterwards, on request, from the commits; the build and test
+  results of that time were not recorded.
+
 ## [4.1.24](https://github.com/TheHive-Project/TheHive/milestone/95) (2022-09-12)
 
 **Fixed bugs:**
