@@ -58,6 +58,14 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
     code of a step already used (replay within the 90-second window).
   - `LocalUserSrv.createUser` uses `user.autoCreateDefaults` (read-only, no organisation).
 
+- **TH4-008** (high):
+  - `DELETE /api/connector/misp/alert` (`MispCtrl.cleanMispAlerts`, deletes every MISP
+    alert of the organisation) needs `manageAlert`; any signed-in user could run it.
+  - Organisation configuration (`organisationGet`, `organisationList`) masks secret values
+    (passwords, tokens, API keys, `auth` blocks, at any depth) for members without
+    `manageConfig` (`SecretRedaction`). Members who can change it see the values.
+  - Setting global, user or organisation configuration logs the path only, not the value.
+
 ### Not changed
 
 - TH4-007, two parts left for a decision:
@@ -77,6 +85,10 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   refusal until the window passes, failures forgotten after a right code.
   `LocalUserSrvSsoTest` (new): no organisation, no user; organisation only gives read-only;
   auto-creation off still refuses.
+- `MispCtrlTest` (new): a read-only user gets 403 on cleaning MISP alerts, an analyst 204.
+  `ConfigCtrlTest`: an organisation administrator stores a webhook with a bearer token and a
+  proxy password; an analyst reads neither through `organisationGet` nor `organisationList`,
+  the administrator reads both. `SecretRedactionTest` (new): masking at any depth.
 - `client-common` `OutboundPolicyTest` (new, 9 tests, fake DNS): private networks allowed;
   link-local, metadata (IPv4, IPv6, IPv4-mapped, Alibaba), unspecified addresses refused by
   IP and by name; loopback refused unless allowed, also when one of several resolved
