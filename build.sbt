@@ -64,12 +64,7 @@ dependencyOverrides in ThisBuild ++= Seq(
   akkaActor,
   logbackClassic
 )
-val securityUpdates = Seq(
-  "com.fasterxml.jackson.module" %% "jackson-module-scala" % "2.12.6",
-  "com.fasterxml.jackson.core"    % "jackson-databind"     % "2.12.6.1",
-  "org.yaml"                      % "snakeyaml"            % "1.30"
-)
-dependencyOverrides in ThisBuild ++= securityUpdates
+// TH4-017..019: patched library versions are set for every project in project/SecurityUpdates.scala
 PlayKeys.includeDocumentationInBinary := false
 milestoneFilter := ((milestone: Milestone) => milestone.title.startsWith("4"))
 
@@ -81,6 +76,8 @@ lazy val thehive = (project in file("."))
   .dependsOn(thehiveCore, thehiveCortex, thehiveMisp, thehiveWazuh, thehiveFrontend, thehiveMigration)
   .settings(
     name := "thehive",
+    // TH4-017..020: the server ships without the backends this SOAR does not use (UnusedBackends)
+    excludeDependencies ++= UnusedBackends.exclusions,
     version := thehiveVersion,
     crossScalaVersions := Nil,
     PlayKeys.playMonitoredFiles ~= (_.filter(f => f.compareTo(file("frontend/app").getAbsoluteFile) != 0)),
