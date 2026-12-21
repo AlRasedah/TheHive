@@ -1,5 +1,41 @@
 # Change Log
 
+## Al-Rasedah SOAR on TheHive 4.1.24: one base branch (2026-12-22, unreleased)
+
+Branch `claude/alrasedah-thehive-4.1.24-*`, made from `main` (stock TheHive 4.1.24, `d390a03`)
+instead of the prototype branch `claude/ecstatic-dirac-qhx4xs`. It is the branch to build from and
+to continue on; the `claude/th4-phase*` branches stay for reference.
+
+### Read this before upgrading
+
+- Nothing to do compared with the Phase 7 branch: the code is the same (the trees are identical
+  before this entry), plus the About page link below.
+
+### Added
+
+- About page: a **Source code** link to this repository, next to the TheHive Project credit and
+  the AGPL-V3 link. AGPL section 13 asks a modified version used over a network to offer its
+  source to its users.
+
+### Changed
+
+- History, from stock 4.1.24:
+  1. Al-Rasedah name and look (fonts, favicons, symbol, stylesheet, header, sign-in, maintenance
+     and About pages). TheHive's `LICENSE` (AGPL-3.0) and the "Based on TheHive Project" credit
+     on the sign-in and About pages are kept.
+  2. The Wazuh connector (alert ingest, active response) with its UI.
+  3. Integration script, mock Wazuh API, docs and build workflow.
+  4. The prototype's CHANGELOG entry.
+  5. The TH4 audit fixes, Phases 1 to 7, one commit per fix or phase, unchanged (14 commits).
+  Steps 1 to 4 are the prototype's six commits regrouped by topic; with them the tree is the
+  prototype's exactly, so no change of the prototype is lost or added.
+
+### How it was verified
+
+- The tree after step 4 is identical to `claude/ecstatic-dirac-qhx4xs`, and after step 5 to
+  `claude/th4-phase7-179789602819954` (`git rev-parse <ref>^{tree}`), so the test results of the
+  phases apply as they are: core 260, Wazuh 41, Cortex 20, MISP 8, client 13.
+
 ## TheHive 4 audit, Phase 7: what the audit's phased plan asked for beyond the findings (2026-12-21, unreleased)
 
 Branch `claude/th4-phase7-*`, on top of the Phase 6 branch (it contains the Phase 1 to 6 fixes).
