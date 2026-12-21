@@ -66,6 +66,13 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
     `manageConfig` (`SecretRedaction`). Members who can change it see the values.
   - Setting global, user or organisation configuration logs the path only, not the value.
 
+- **TH4-012** (high): Markdown (alert, case and observable descriptions, task logs) was
+  rendered with marked 0.3.19's deprecated `sanitize` option only, and links opened in a
+  new tab without `noopener`. The `marked` decorator in `app/scripts/app.js` now passes
+  every rendering through Angular's `$sanitize` too (scripts, event handlers, styles and
+  `javascript:`/`data:` URLs dropped, formatting kept), and links get
+  `rel="nofollow noopener noreferrer"`.
+
 ### Not changed
 
 - TH4-007, two parts left for a decision:
@@ -89,6 +96,12 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   `ConfigCtrlTest`: an organisation administrator stores a webhook with a bearer token and a
   proxy password; an analyst reads neither through `organisationGet` nor `organisationList`,
   the administrator reads both. `SecretRedactionTest` (new): masking at any depth.
+- `frontend/test/security/markdown-sanitize.js` (new): 13 Markdown payloads (event
+  handlers, `javascript:` with entities, `data:` URLs, svg, iframe, the known marked 0.3
+  bypasses) through the real decorator in Chromium: no event handler or script URL in the
+  output, no dialog, links carry `noopener noreferrer`, tables, bold and code still render.
+  Without the `$sanitize` layer marked's own escaping also stopped these payloads; the new
+  layer covers the bypasses reported for that option.
 - `client-common` `OutboundPolicyTest` (new, 9 tests, fake DNS): private networks allowed;
   link-local, metadata (IPv4, IPv6, IPv4-mapped, Alibaba), unspecified addresses refused by
   IP and by name; loopback refused unless allowed, also when one of several resolved
