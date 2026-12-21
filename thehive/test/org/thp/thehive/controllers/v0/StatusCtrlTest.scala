@@ -78,6 +78,29 @@ class StatusCtrlTest extends PlaySpecification with TestAppBuilder {
       resultJson shouldEqual expectedJson
     }
 
+    "give a caller who is not signed in only what the login page needs (TH4-006)" in testApp { app =>
+      val result = app[StatusCtrl].get()(FakeRequest("GET", "/api/v0/status"))
+      status(result) shouldEqual 200
+      val json = contentAsJson(result)
+      (json \ "versions").as[JsObject] must beEqualTo(JsObject.empty)
+      (json \ "connectors").as[JsObject] must beEqualTo(JsObject.empty)
+      (json \ "schemaStatus").as[Seq[JsObject]] must beEmpty
+      (json \ "config").as[JsObject].keys must beEqualTo(
+        Set("authType", "capabilities", "ssoAutoLogin", "pollingDuration", "freeTagDefaultColour")
+      )
+      contentAsString(result) must not(contain(config.get[String]("datastore.attachment.password")))
+    }
+
+    "keep Akka cluster addresses for platform administrators (TH4-006)" in testApp { app =>
+      def v1(headers: (String, String)*) =
+        contentAsJson(app[org.thp.thehive.controllers.v1.StatusCtrl].get(FakeRequest("GET", "/api/v1/status").withHeaders(headers: _*)))
+      (v1() \ "cluster").toOption must beNone
+      (v1() \ "config" \ "protectDownloadsWith").toOption must beNone
+      (v1("user" -> "certuser@thehive.local") \ "cluster").toOption must beNone
+      (v1("user" -> "certuser@thehive.local") \ "config" \ "protectDownloadsWith").toOption must beSome
+      (v1("user" -> "admin@thehive.local") \ "cluster").toOption must beSome
+    }
+
     "be healthy" in testApp { app =>
       val request = FakeRequest("GET", s"/api/v0/health")
         .withHeaders("user" -> "certuser@thehive.local")

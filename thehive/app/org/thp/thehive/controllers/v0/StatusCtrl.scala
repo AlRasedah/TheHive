@@ -7,6 +7,7 @@ import org.thp.scalligraph.services.config.ApplicationConfig.finiteDurationForma
 import org.thp.scalligraph.services.config.{ApplicationConfig, ConfigItem}
 import org.thp.scalligraph.{EntityName, ScalligraphApplicationLoader}
 import org.thp.thehive.TheHiveModule
+import org.thp.thehive.controllers.StatusAccess
 import org.thp.thehive.models.{HealthStatus, User}
 import org.thp.thehive.services.{Connector, UserSrv}
 import play.api.libs.json.{JsObject, JsString, Json}
@@ -25,7 +26,8 @@ class StatusCtrl @Inject() (
     userSrv: UserSrv,
     connectors: immutable.Set[Connector],
     schemas: immutable.Set[UpdatableSchema],
-    db: Database
+    db: Database,
+    statusAccess: StatusAccess
 ) {
 
   val passwordConfig: ConfigItem[String, String] = appConfig.item[String]("datastore.attachment.password", "Password used to protect attachment ZIP")
@@ -38,10 +40,9 @@ class StatusCtrl @Inject() (
 
   private def getVersion(c: Class[_]): String = Option(c.getPackage.getImplementationVersion).getOrElse("SNAPSHOT")
 
-  def get: Action[AnyContent] =
-    entrypoint("status") { _ =>
-      Success(
-        Results.Ok(
+  def get: Action[AnyContent] = statusAccess(StatusAccess.publicView(fullStatus))(_ => fullStatus)
+
+  def fullStatus: JsObject =
           Json.obj(
             "versions" -> Json.obj(
               "Scalligraph" -> getVersion(classOf[ScalligraphApplicationLoader]),
@@ -69,9 +70,6 @@ class StatusCtrl @Inject() (
               )
             }
           )
-        )
-      )
-    }
 
   def health: Action[AnyContent] =
     entrypoint("health") { _ =>

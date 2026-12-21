@@ -108,7 +108,9 @@ angular.module('thehive', [
                         return deferred.promise;
                     },
                     appConfig: function (VersionSrv) {
-                        return VersionSrv.get();
+                        // TH4-006: the status read on the login page is the public part only;
+                        // read it again once signed in for connectors and the ZIP password.
+                        return VersionSrv.get(true);
                     },
                     appLayout: function ($q, $rootScope, AppLayoutSrv) {
                         AppLayoutSrv.init();

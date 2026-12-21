@@ -83,7 +83,7 @@ class ElasticClientProvider @Inject() (
         .merge(maxNumberOfRedirects) { (cfg, mr) =>
           cfg.copy(wsConfig = cfg.wsConfig.copy(maxNumberOfRedirects = mr))
         }
-      new ProxyWS(wsConfig, mat)
+      new ProxyWS(wsConfig, mat, OutboundPolicy.permissive)
     }
 
     val authentication: Authentication =

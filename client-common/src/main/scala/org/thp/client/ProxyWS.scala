@@ -4,6 +4,7 @@ import akka.stream.Materializer
 import com.typesafe.config.{Config, ConfigFactory}
 import com.typesafe.sslconfig.ssl.{KeyStoreConfig, SSLConfigFactory, SSLConfigSettings, SSLDebugConfig, SSLLooseConfig, TrustStoreConfig}
 import org.thp.scalligraph.services.config.ApplicationConfig.durationFormat
+import play.api.Logger
 import play.api.libs.json._
 import play.api.libs.ws.ahc.{AhcWSClient, AhcWSClientConfig}
 import play.api.libs.ws.{DefaultWSProxyServer, WSClient, WSClientConfig, WSProxyServer, WSRequest}
@@ -205,20 +206,53 @@ object ProxyWSConfig {
   )
 }
 
-class ProxyWS(ws: AhcWSClient, val proxy: Option[WSProxyServer]) extends WSClient {
+/** TH4-005: every request goes through OutboundPolicy (thehive.outbound in application.conf): no
+  * link-local or metadata addresses, no loopback unless allowed, http and https only; redirects and
+  * the ssl.loose settings that turn off certificate checks are ignored unless application.conf
+  * allows them.
+  */
+class ProxyWS(ws: AhcWSClient, val proxy: Option[WSProxyServer], val policy: OutboundPolicy) extends WSClient {
 
-  def this(wsConfig: AhcWSClientConfig, proxyConfig: Option[WSProxyServer], mat: Materializer) = this(AhcWSClient(wsConfig)(mat), proxyConfig)
+  def this(ws: AhcWSClient, proxy: Option[WSProxyServer]) = this(ws, proxy, OutboundPolicy.default)
 
-  def this(config: ProxyWSConfig, mat: Materializer) = this(config.wsConfig, config.proxyConfig, mat)
+  def this(wsConfig: AhcWSClientConfig, proxyConfig: Option[WSProxyServer], mat: Materializer, policy: OutboundPolicy) =
+    this(AhcWSClient(ProxyWS.harden(wsConfig, policy))(mat), proxyConfig, policy)
 
-  def this(mat: Materializer) = this(AhcWSClient()(mat), None)
+  def this(wsConfig: AhcWSClientConfig, proxyConfig: Option[WSProxyServer], mat: Materializer) =
+    this(wsConfig, proxyConfig, mat, OutboundPolicy.default)
+
+  def this(config: ProxyWSConfig, mat: Materializer, policy: OutboundPolicy) = this(config.wsConfig, config.proxyConfig, mat, policy)
+
+  def this(config: ProxyWSConfig, mat: Materializer) = this(config.wsConfig, config.proxyConfig, mat, OutboundPolicy.default)
+
+  def this(mat: Materializer) = this(AhcWSClientConfig(), None, mat, OutboundPolicy.default)
 
   override def underlying[T]: T = ws.underlying
 
+  /** Throws OutboundDenied for a URL the policy refuses. */
   override def url(url: String): WSRequest = {
+    policy.check(url).get
     val req = ws.url(url)
     proxy.fold(req)(req.withProxyServer)
   }
 
   override def close(): Unit = ws.close()
+}
+
+object ProxyWS {
+  lazy val logger: Logger = Logger(getClass)
+
+  def harden(config: AhcWSClientConfig, policy: OutboundPolicy): AhcWSClientConfig = {
+    val client = config.wsClientConfig
+    val loose  = client.ssl.loose
+    val ssl =
+      if (policy.allowInsecureTls || !(loose.acceptAnyCertificate || loose.disableHostnameVerification)) client.ssl
+      else {
+        logger.warn(
+          "ssl.loose.acceptAnyCertificate and ssl.loose.disableHostnameVerification are ignored: set thehive.outbound.allowInsecureTls = true in application.conf to allow them"
+        )
+        client.ssl.withLoose(loose.withAcceptAnyCertificate(false).withDisableHostnameVerification(false))
+      }
+    config.copy(wsClientConfig = client.copy(followRedirects = client.followRedirects && policy.followRedirects, ssl = ssl))
+  }
 }

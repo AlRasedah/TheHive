@@ -21,7 +21,7 @@ import javax.inject.{Inject, Singleton}
 import scala.collection.immutable
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.concurrent.{ExecutionContext, Future}
-import scala.util.{Random, Try}
+import scala.util.Try
 
 sealed trait StreamMessage extends Serializable
 
@@ -180,7 +180,7 @@ class StreamSrv @Inject() (
     appConfig.item[Double]("stream.get.randomFactor", "Random factor for stream attempts backoff")
   def randomFactor: Double = randomFactorConfig.get
 
-  def generateStreamId(): String = Seq.fill(streamLength)(alphanumeric(Random.nextInt(alphanumeric.size))).mkString
+  def generateStreamId(): String = Seq.fill(streamLength)(alphanumeric(SecureRandomBytes.nextInt(alphanumeric.size))).mkString
 
   def isValidStreamId(streamId: String): Boolean = streamId.length == streamLength && streamId.forall(alphanumeric.contains)
 

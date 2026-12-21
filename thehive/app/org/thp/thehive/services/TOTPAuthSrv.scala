@@ -17,7 +17,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import javax.inject.{Inject, Provider, Singleton}
 import scala.collection.immutable
-import scala.util.{Failure, Random, Success, Try}
+import scala.util.{Failure, Success, Try}
 
 class TOTPAuthSrv(
     configuration: Configuration,
@@ -84,9 +84,7 @@ class TOTPAuthSrv(
       .getOrFail("User")
 
   def generateSecret(): String = {
-    val key = Array.ofDim[Byte](20)
-    Random.nextBytes(key)
-    new Base32().encodeToString(key)
+    new Base32().encodeToString(SecureRandomBytes(20))
   }
 
   def setSecret(username: String)(implicit graph: Graph, authContext: AuthContext): Try[String] =

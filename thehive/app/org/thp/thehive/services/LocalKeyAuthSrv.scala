@@ -11,7 +11,7 @@ import play.api.mvc.RequestHeader
 import java.util.{Base64, Date}
 import javax.inject.{Inject, Provider, Singleton}
 import scala.concurrent.ExecutionContext
-import scala.util.{Failure, Random, Success, Try}
+import scala.util.{Failure, Success, Try}
 
 class LocalKeyAuthSrv(
     db: Database,
@@ -23,9 +23,7 @@ class LocalKeyAuthSrv(
 ) extends KeyAuthSrv(authSrv, requestOrganisation, ec) {
 
   final protected def generateKey(): String = {
-    val bytes = Array.ofDim[Byte](24)
-    Random.nextBytes(bytes)
-    Base64.getEncoder.encodeToString(bytes)
+    Base64.getEncoder.encodeToString(SecureRandomBytes(24))
   }
 
   override val capabilities: Set[AuthCapability.Value] = Set(AuthCapability.authByKey)

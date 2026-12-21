@@ -10,13 +10,14 @@ import org.thp.scalligraph.models.UpdatableSchema
 import org.thp.scalligraph.services.config.ApplicationConfig.finiteDurationFormat
 import org.thp.scalligraph.services.config.{ApplicationConfig, ConfigItem}
 import org.thp.thehive.TheHiveModule
+import org.thp.thehive.controllers.StatusAccess
+import org.thp.thehive.models.Permissions
 import play.api.libs.json.{JsObject, JsString, Json, Writes}
-import play.api.mvc.{AbstractController, Action, AnyContent, Results}
+import play.api.mvc.{AbstractController, Action, AnyContent}
 
 import javax.inject.{Inject, Singleton}
 import scala.collection.immutable
 import scala.concurrent.duration.FiniteDuration
-import scala.util.Success
 
 @Singleton
 class StatusCtrl @Inject() (
@@ -24,7 +25,8 @@ class StatusCtrl @Inject() (
     appConfig: ApplicationConfig,
     authSrv: AuthSrv,
     schemas: immutable.Set[UpdatableSchema],
-    system: ActorSystem
+    system: ActorSystem,
+    statusAccess: StatusAccess
 ) {
 
   private def getVersion(c: Class[_]): String = Option(c.getPackage.getImplementationVersion).getOrElse("SNAPSHOT")
@@ -55,9 +57,13 @@ class StatusCtrl @Inject() (
   }
 
   def get: Action[AnyContent] =
-    entrypoint("status") { _ =>
-      Success(
-        Results.Ok(
+    statusAccess(StatusAccess.publicView(fullStatus)) { request =>
+      // The Akka cluster addresses are for platform administrators only.
+      if (request.isPermitted(Permissions.managePlatform)) fullStatus + ("cluster" -> Json.toJson(cluster.state))
+      else fullStatus
+    }
+
+  def fullStatus: JsObject =
           Json.obj(
             "versions" -> Json.obj(
               "Scalligraph" -> getVersion(classOf[ScalligraphApplicationLoader]),
@@ -75,7 +81,6 @@ class StatusCtrl @Inject() (
               "ssoAutoLogin"    -> authSrv.capabilities.contains(AuthCapability.sso),
               "pollingDuration" -> streamPollingDuration.toMillis
             ),
-            "cluster" -> cluster.state,
             "schemaStatus" -> schemas.flatMap(_.schemaStatus).map { schemaStatus =>
               Json.obj(
                 "name"            -> schemaStatus.name,
@@ -85,7 +90,4 @@ class StatusCtrl @Inject() (
               )
             }
           )
-        )
-      )
-    }
 }
