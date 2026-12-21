@@ -511,7 +511,9 @@ hr.ar-rule {
     color: var(--ar-danger);
 }
 .ar-status-pending,
-.ar-result-partialfailure {
+.ar-result-partialfailure,
+.ar-result-pendingapproval,
+.ar-result-approved {
     background: var(--ar-copper-tint);
     color: var(--ar-copper-800);
 }
@@ -623,4 +625,17 @@ hr.ar-rule {
 .ar-login-errors {
     max-width: 640px;
     margin: 0 auto;
+}
+
+/* Second-analyst approval (TH4-014) */
+.wz-review {
+    min-width: 260px;
+}
+.wz-review .form-control {
+    margin-bottom: 4px;
+}
+.ar-result-rejected,
+.ar-result-expired {
+    background: var(--ar-surface-muted);
+    color: var(--ar-foreground-muted);
 }

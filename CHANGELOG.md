@@ -1,5 +1,73 @@
 # Change Log
 
+## TheHive 4 audit, Phase 5: rest of TH4-014 and TH4-016 (2026-12-21, unreleased)
+
+Branch `claude/th4-phase5-*`, on top of the Phase 4 branch (it contains the Phase 1 to 4 fixes).
+The audit's part 3 gave the details these complete.
+
+### Read this before upgrading
+
+- **Some active responses now wait for a second analyst** (TH4-014): `disable-account` and
+  `restart-wazuh`, any response naming more than one agent, and any response on every agent.
+  They are recorded with status `PendingApproval` and are sent only when another analyst with
+  `manageAction` approves them on **Wazuh response > Waiting for approval**. The API answers `202`
+  instead of `201` for them. Change the list, the agent count and the 1-hour expiry under
+  `wazuh.activeResponse.guardrails.approval` in application.conf; set `commands = []` and a high
+  `aboveAgents` to turn it off (a response on every agent still needs approval).
+- **Read-only users can no longer list Wazuh agents, the command catalog or the manager's
+  commands** (TH4-016): these need `manageAction`. They still see the server status and the
+  response history.
+- The database schema of the Wazuh connector gets a `reviewedBy` property on its first start
+  (schema version 2); nothing else changes in stored data.
+
+### Fixed
+
+- **TH4-014** (critical, the parts not covered by Phase 1):
+  - Four-eyes approval, as in the Python SOAR: the analyst who asked cannot approve (403), but can
+    reject. On approval the request is checked again against the current catalog, guardrails and
+    rate before it is sent; two approvals of the same request cannot both send it. The response
+    history, the case task log and the API show who asked and who reviewed it. A request not
+    approved within the ttl is `Expired` and can no longer be approved.
+  - `krbtgt` and `LocalSystem` join the accounts never disabled, and every protected account is
+    also matched as `DOMAIN\name` and `name@domain` (`CORP\krbtgt`, `administrator@corp.local`).
+  - The address of the Wazuh server a response goes through is never blocked. Gateways, DNS
+    servers and domain controllers cannot be known by the SOAR: they stay a `protectedCidrs` entry
+    (the README says so).
+- **TH4-016** (medium):
+  - `GET /api/connector/wazuh/servers/<server>/agents`, `.../servers/<server>/commands` and
+    `.../commands` need `manageAction`; the Wazuh page tells a read-only user so instead of
+    failing.
+  - The alert description put `full_log` and the event data in a three-backtick block, which a
+    log line holding three backticks closed: the rest of the line was rendered as Markdown.
+    The fence is now longer than any run of backticks in the content.
+
+### Added
+
+- `GET /api/connector/wazuh/active-response/pending`,
+  `POST .../active-response/<id>/approve` and `.../<id>/reject` (optional `{"comment": ...}`).
+- **Waiting for approval** tab on the Wazuh page; the response dialog says when a request waits.
+- `wazuh/mock/seed.sh` creates a second analyst (`analyst2@soc.local`) and a read-only user
+  (`viewer@soc.local`) for testing these.
+
+### How it was verified
+
+- `sbt thehiveWazuh/test`: 35 tests pass (26 before). New: approval end to end against a
+  stand-in Wazuh API on 127.0.0.1 (single-agent block sent at once; high-impact and
+  multi-agent responses held and listed; requester refused; second analyst approves, one
+  request reaches the API, a second approval is refused; requester rejects and nothing is sent;
+  guardrails apply to held requests), expiry, krbtgt and domain forms, the manager address, when
+  approval is needed, and the code fence.
+- `grunt build` and `thehive/stage`, then the staged server with the mock Wazuh API and
+  `seed.sh`, driven in Chromium: analyst 1 asks to disable `jdoe` on agent 001 and sees
+  "Waiting for approval", with the approve button off and a 403 from the API; `CORP\krbtgt` is
+  refused (403); analyst 2 approves with a note, the mock API logs one
+  `PUT /active-response?agents_list=001` (none before), and the history shows `Success` and
+  "Reviewed by analyst2@soc.local"; the read-only user gets 403 on agents and commands and 200 on
+  the history. An alert whose `full_log` holds backtick fences, an `<img onerror>`, a
+  `javascript:` link and bold text shows them as text in the log block.
+- Not run: the schema upgrade on a database made by an earlier build (only on a new one);
+  the operation is TheHive's own `addProperty`.
+
 ## TheHive 4 audit, Phase 4: low finding in the fork (2026-12-21, unreleased)
 
 Branch `claude/th4-phase4-*`, on top of the Phase 3 branch (it contains the Phase 1 to 3 fixes).

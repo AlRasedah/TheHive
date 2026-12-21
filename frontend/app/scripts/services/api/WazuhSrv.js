@@ -58,6 +58,19 @@
                     return $http.post(baseUrl + '/active-response', request).then(data);
                 },
 
+                // Requests waiting for a second analyst (TH4-014)
+                pending: function () {
+                    return $http.get(baseUrl + '/active-response/pending').then(data);
+                },
+
+                approve: function (id, comment) {
+                    return $http.post(baseUrl + '/active-response/' + encodeURIComponent(id) + '/approve', { comment: comment || undefined }).then(data);
+                },
+
+                reject: function (id, comment) {
+                    return $http.post(baseUrl + '/active-response/' + encodeURIComponent(id) + '/reject', { comment: comment || undefined }).then(data);
+                },
+
                 /**
                  * Open the active response dialog.
                  *

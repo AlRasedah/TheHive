@@ -166,6 +166,8 @@
                         self.step = 'result';
                         if (action.status === 'Success') {
                             NotificationSrv.log('Active response ' + action.commandName + ' sent to Wazuh', 'success');
+                        } else if (action.status === 'PendingApproval') {
+                            NotificationSrv.log('Active response ' + action.commandName + ' is waiting for a second analyst', 'info');
                         } else {
                             NotificationSrv.log('Active response ' + action.commandName + ': ' + action.status, 'warning');
                         }

@@ -37,13 +37,13 @@ class WazuhCtrl @Inject() (
 
   def commands: Action[AnyContent] =
     entrypoint("list active response commands")
-      .auth { _ =>
+      .authPermitted(Permissions.manageAction) { _ =>
         Success(Results.Ok(Json.obj("commands" -> connector.commands, "allowCustomCommand" -> connector.allowCustomCommand)))
       }
 
   def managerCommands(server: String): Action[AnyContent] =
     entrypoint("list wazuh manager commands")
-      .asyncAuth { request =>
+      .asyncAuthPermitted(Permissions.manageAction) { request =>
         Future
           .fromTry(connector.client(server, request.organisation.toString))
           .flatMap(_.managerCommands())
@@ -54,7 +54,7 @@ class WazuhCtrl @Inject() (
     entrypoint("list wazuh agents")
       .extract("search", FieldsParser.string.optional.on("search"))
       .extract("status", FieldsParser.string.optional.on("status"))
-      .asyncAuth { request =>
+      .asyncAuthPermitted(Permissions.manageAction) { request =>
         val search: Option[String] = request.body("search")
         val status: Option[String] = request.body("status")
         Future
@@ -72,8 +72,36 @@ class WazuhCtrl @Inject() (
           .validate[ActiveResponseRequest]
           .fold(
             errors => Future.failed(BadRequestError(s"Invalid active response request: ${errors.map(_._1).mkString(", ")}")),
-            arRequest => activeResponseSrv.run(arRequest).map(Results.Created(_))
+            arRequest =>
+              activeResponseSrv
+                .run(arRequest)
+                .map(action =>
+                  if ((action \ "status").asOpt[String].contains(ActiveResponseSrv.pendingApproval)) Results.Accepted(action)
+                  else Results.Created(action)
+                )
           )
+      }
+
+  def pendingActiveResponses: Action[AnyContent] =
+    entrypoint("list wazuh active responses waiting for approval")
+      .authPermittedRoTransaction(db, Permissions.manageAction) { implicit request => implicit graph =>
+        Success(Results.Ok(JsArray(activeResponseSrv.pending)))
+      }
+
+  def approveActiveResponse(actionId: String): Action[AnyContent] =
+    entrypoint("approve wazuh active response")
+      .extract("comment", FieldsParser.string.optional.on("comment"))
+      .asyncAuthPermitted(Permissions.manageAction) { implicit request =>
+        val comment: Option[String] = request.body("comment")
+        activeResponseSrv.approve(actionId, comment.map(_.trim).filter(_.nonEmpty)).map(Results.Ok(_))
+      }
+
+  def rejectActiveResponse(actionId: String): Action[AnyContent] =
+    entrypoint("reject wazuh active response")
+      .extract("comment", FieldsParser.string.optional.on("comment"))
+      .authPermitted(Permissions.manageAction) { implicit request =>
+        val comment: Option[String] = request.body("comment")
+        activeResponseSrv.reject(actionId, comment.map(_.trim).filter(_.nonEmpty)).map(Results.Ok(_))
       }
 
   def history: Action[AnyContent] =
