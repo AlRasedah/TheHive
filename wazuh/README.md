@@ -188,6 +188,27 @@ response history of their organisation only.
 
 The script logs to `/var/ossec/logs/integrations.log`. The same Wazuh alert sent twice is not duplicated.
 
+### Wazuh 5.0 findings
+
+Wazuh 5.0 has no `wazuh-integratord`: findings land in the `wazuh-findings-v5-*` indices in the Wazuh
+Common Schema (WCS). Forward them with an OpenSearch Alerting monitor whose webhook posts each finding to
+`POST /api/connector/wazuh/alert` with the same API key, body `{"alert": <finding>}` (the finding itself or
+the search hit with `_source`). The SOAR reads it as a 4.x alert:
+
+| Wazuh 5.0 (WCS) | Read as |
+|---|---|
+| `wazuh.rule.id` (a UUID), `wazuh.rule.title` | rule ID and description |
+| `wazuh.rule.level`: informational, low, medium, high, critical | level 3, 5, 8, 12, 15 (`minimumLevel` and severities apply as for 4.x) |
+| `wazuh.agent.id` (a UUID), `.name`, `.host.ip` | agent |
+| `wazuh.cluster.name` | manager name, used to pick the server |
+| `source.ip`, `destination.ip`, `user.name`, `user.target.name`, `url.original` | source and destination IP, users, URL |
+| `process.executable`, `process.command_line`, `process.hash.*`, `file.*`, `dns.question.name` | process, hashes, files, DNS query |
+| `threat.technique.id`, `threat.tactic.name`, `attack.t*` rule tags | MITRE ATT&CK |
+| `event.id` (else the hit's `_id`), `@timestamp`, `message` | alert reference, date, log |
+
+Active response on Wazuh 5.0 (documents in the `wazuh-active-responses` index) is not in this connector yet:
+responses go through the 4.x server API.
+
 ## API
 
 All endpoints are under `/api/connector/wazuh` and use the SOAR authentication (session or API key).

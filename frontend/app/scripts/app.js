@@ -704,10 +704,21 @@ angular.module('thehive', [
 
                 // TH4-012: marked's own "sanitize" option is deprecated and can be bypassed. Every
                 // rendering (alert and case descriptions, task logs, observables) goes through
-                // Angular's $sanitize as well, which keeps formatting and drops scripts, event
-                // handlers, styles and javascript: URLs.
+                // DOMPurify (scripts, event handlers, forms, iframes, styles and javascript:/data:
+                // URLs dropped) and then Angular's $sanitize, which keeps formatting only.
+                var purifyOptions = {
+                    FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed', 'svg', 'math'],
+                    FORBID_ATTR: ['style'],
+                    ADD_ATTR: ['target']
+                };
+                var purify = function (html) {
+                    if (window.DOMPurify && window.DOMPurify.isSupported) {
+                        return window.DOMPurify.sanitize(html, purifyOptions);
+                    }
+                    return html;
+                };
                 var sanitizedMarked = function () {
-                    return $sanitize($delegate.apply(this, arguments));
+                    return $sanitize(purify($delegate.apply(this, arguments)));
                 };
                 _.extend(sanitizedMarked, $delegate);
                 sanitizedMarked.setOptions = function () {

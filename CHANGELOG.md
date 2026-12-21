@@ -1,5 +1,68 @@
 # Change Log
 
+## TheHive 4 audit, Phase 7: what the audit's phased plan asked for beyond the findings (2026-12-21, unreleased)
+
+Branch `claude/th4-phase7-*`, on top of the Phase 6 branch (it contains the Phase 1 to 6 fixes).
+The audit's plan (part 4 of the request) arrived after Phases 1 to 6; these are the points of it
+they did not cover.
+
+### Read this before upgrading
+
+- **The Docker image moves to Ubuntu 24.04** (`eclipse-temurin:11-jre-noble`, build stage
+  `11-jdk-noble`) as the plan asks; Phase 6 used 22.04. The image's default `ubuntu` user (uid
+  1000) is removed so that `thehive` keeps uid 1000.
+- **Wazuh 5.0 findings are accepted** on `POST /api/connector/wazuh/alert` (see the connector
+  README, "Wazuh 5.0 findings"). Nothing changes for 4.x alerts.
+- Run `bower install` after pulling: the frontend takes DOMPurify 3.
+
+### Added
+
+- **Wazuh 5.0 findings (WCS)**: `WcsNormaliser` reads a Wazuh Common Schema finding (UUID rule and
+  agent IDs, level words, `source.*`, `user.*`, `process.*`, `file.*`, `url.*`, `threat.*`) as a 4.x
+  alert, so it gives the same alert, tags, observables and response tags. Ported from
+  `normalize_wazuh_alert` in wazuh-thehive-soar for the fields TheHive uses.
+- **CI: no Critical vulnerability in the image.** A new `image-scan` job in
+  `.github/workflows/build-soar.yml` builds the server and the image and fails on any Critical
+  Trivy finding (Trivy 0.77.0, pinned); High findings are listed without failing. Exceptions go in
+  `.trivyignore` with their reason (empty).
+
+### Changed
+
+- **TH4-012, second layer**: Markdown rendering goes through DOMPurify 3.5 (forms, inputs,
+  iframes, SVG, MathML, `style`, event handlers and `javascript:`/`data:` URLs removed) before
+  Angular's `$sanitize`. Links keep `rel="nofollow noopener noreferrer"`.
+
+### Not changed
+
+- **ScalliGraph is not vendored into the AlRasedah organisation** (plan, Phase 1). That needs a
+  new repository and the submodule pointed to it; it was not done without the owner's word. It
+  is what unblocks bcprov-jdk18on and the LDAP `useSSL` default.
+- **Active response on Wazuh 5.0** (documents in `wazuh-active-responses` on the indexer) is not in
+  the connector: it needs an indexer client and credentials. Responses use the 4.x server API.
+
+### How it was verified
+
+- `sbt thehiveWazuh/test`: 41 tests pass (35 before). New `WcsNormaliserTest`: a 4.x alert is left
+  unchanged; rule UUID, level word, agent UUID, agent IP, manager name and MITRE IDs are read; every
+  level word maps; the alert, tags and observables (IP, agent, user, URL, process hash) match the
+  4.x path; a log line holding three backticks stays inside its code block; a bare finding (no
+  `_source`) is read too.
+- The staged server with the mock Wazuh API: the fixture finding posted to
+  `/api/connector/wazuh/alert` with the integration user's key gives `created`, severity 3, 7
+  observables, and the tags `wazuh:rule`/`wazuh:agent-id` with the UUIDs and `wazuh:mitre` T1078,
+  T1110, T1110.001.
+- `grunt build` and `thehive/stage`: the frontend JAR holds DOMPurify and the new decorator. In
+  Chromium, a case description with an `onerror` image, an `onload` SVG, a password form, an
+  iframe, a fixed-position overlay and `javascript:`/`data:` links renders with none of these as
+  elements and none of the payloads run; bold text and the safe link (with `noopener`) render.
+  marked's own escaping already shows that raw HTML as text; DOMPurify is the layer behind it.
+- `docker build -f package/docker/Dockerfile.stage`: Ubuntu 24.04.5, OpenJDK 11.0.33, runs as
+  `thehive` (uid 1000).
+- **Not run here: the Trivy scan.** Its database could not be fetched from this environment (the
+  GitHub registry's download host is not allowed, and the public.ecr.aws mirror answered "data
+  limit exceeded"). The CI job has not run either: GitHub Actions is blocked by the account's
+  billing. Whether the image has zero Critical findings today is therefore not known.
+
 ## TheHive 4 audit, Phase 6: vulnerable libraries and the runtime image (2026-12-21, unreleased)
 
 Branch `claude/th4-phase6-*`, on top of the Phase 5 branch (it contains the Phase 1 to 5 fixes).

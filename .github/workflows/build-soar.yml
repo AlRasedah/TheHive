@@ -43,3 +43,52 @@ jobs:
           path: target/universal/*.zip
           compression-level: 0
           retention-days: 30
+
+  # TH4 Phase 7: the runtime image may not carry a Critical vulnerability. The job builds the
+  # image the way package/docker/Dockerfile.stage does and fails on any Critical finding. An
+  # exception goes in .trivyignore, one CVE per line with the reason above it.
+  image-scan:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "11"
+          cache: sbt
+
+      - uses: sbt/setup-sbt@v1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install frontend build tools
+        run: npm install -g grunt-cli bower
+
+      - name: Build the server
+        run: sbt -J-Xss4m -J-Xmx4g "thehive/stage"
+
+      - name: Build the image
+        run: docker build -f package/docker/Dockerfile.stage -t alrasedah-thehive4:scan .
+
+      - name: No Critical vulnerability (Trivy)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/.trivyignore:/.trivyignore:ro" \
+            aquasec/trivy:0.77.0 image \
+            --scanners vuln --severity CRITICAL --exit-code 1 \
+            --ignorefile /.trivyignore --no-progress \
+            alrasedah-thehive4:scan
+
+      - name: High findings, for the record (does not fail)
+        if: always()
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.77.0 image --scanners vuln --severity HIGH --no-progress \
+            alrasedah-thehive4:scan
