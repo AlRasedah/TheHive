@@ -683,14 +683,16 @@ angular.module('thehive', [
         // Decorate the marked service to allow generating links with _target="blank"
         $provide.decorator('marked', [
             '$delegate',
-            function markedDecorator($delegate) {
+            '$sanitize',
+            function markedDecorator($delegate, $sanitize) {
                 // Credits: https://github.com/markedjs/marked/issues/655#issuecomment-383226346
                 var defaults = markedProvider.defaults;
 
                 var renderer = defaults.renderer;
                 var linkRenderer = _.wrap(renderer.link, function (originalLink, href, title, text) {
                     var html = originalLink.call(renderer, href, title, text);
-                    return html.replace(/^<a /, '<a target="_blank" rel="nofollow" ');
+                    // TH4-012: a link opened in a new tab must not get window.opener
+                    return html.replace(/^<a /, '<a target="_blank" rel="nofollow noopener noreferrer" ');
                 });
 
                 // Customize the link renderer
@@ -699,7 +701,19 @@ angular.module('thehive', [
                 // Patch the marked instance
                 $delegate.setOptions(defaults);
 
-                return $delegate;
+                // TH4-012: marked's own "sanitize" option is deprecated and can be bypassed. Every
+                // rendering (alert and case descriptions, task logs, observables) goes through
+                // Angular's $sanitize as well, which keeps formatting and drops scripts, event
+                // handlers, styles and javascript: URLs.
+                var sanitizedMarked = function () {
+                    return $sanitize($delegate.apply(this, arguments));
+                };
+                _.extend(sanitizedMarked, $delegate);
+                sanitizedMarked.setOptions = function () {
+                    return $delegate.setOptions.apply($delegate, arguments);
+                };
+
+                return sanitizedMarked;
             }
         ]);
     })
