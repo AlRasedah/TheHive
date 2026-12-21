@@ -54,6 +54,10 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   Elasticsearch URL its operator gives. The address-block helper `Cidr` moved to
   client-common and the Wazuh guardrails (TH4-014) use it. Not covered: a DNS server that
   answers differently when the HTTP client resolves again (use `allowedHosts`).
+  A refused URL fails the request when it runs, with `OutboundDenied` and no connection, and does not
+  throw when the request is built: with the first version of this fix, a Wazuh server on a refused
+  address stopped TheHive from starting, because the connector checks its servers from its
+  constructor. `wazuh/mock/test.conf` sets `allowLoopback` for the local mock Wazuh API.
 - **TH4-006** (high): the status endpoints gave anyone the attachment ZIP password
   (`datastore.attachment.password`), versions, connectors, schema status and the Akka
   cluster addresses. `StatusAccess` serves the public part to callers who are not signed in.
@@ -152,15 +156,17 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   and an unknown language falls back to auto-detection; `$sanitize` strips an `onerror` and
   a `javascript:` link. `markdown-sanitize.js` passes again on the new Angular sanitize.
   The repository has no karma specs to run.
-- `client-common` `OutboundPolicyTest` (new, 9 tests, fake DNS): private networks allowed;
+- `client-common` `OutboundPolicyTest` (new, 10 tests, fake DNS): private networks allowed;
   link-local, metadata (IPv4, IPv6, IPv4-mapped, Alibaba), unspecified addresses refused by
   IP and by name; loopback refused unless allowed, also when one of several resolved
   addresses is loopback; only http and https; denied blocks, unknown hosts, allowedHosts;
-  bad configuration refused; redirects and loose TLS dropped unless allowed.
+  bad configuration refused; redirects and loose TLS dropped unless allowed; a refused URL
+  (loopback, `file:`) builds a request without throwing, its `get` and `stream` fail with
+  `OutboundDenied`, and nothing reaches a listener on the refused address.
 - `StatusCtrlTest`: a caller who is not signed in gets only the sign-in settings and not the
   ZIP password; `/api/v1/status` gives the cluster state to admin@thehive.local only.
 - Full suites, all passing: thehiveCore 229, Cortex connector 20, MISP connector 5,
-  client-common 12, Wazuh connector 19. The Cortex and MISP tests run their clients
+  client-common 13, Wazuh connector 25 (with TH4-015). The Cortex and MISP tests run their clients
   through the new policy.
 
 ## TheHive 4 audit, Phase 1: critical fixes in the fork (2026-12-21, unreleased)

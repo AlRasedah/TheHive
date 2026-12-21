@@ -90,6 +90,31 @@ class OutboundPolicyTest extends Specification {
       hardened.wsClientConfig.ssl.loose.disableHostnameVerification must beFalse
     }
 
+    "fail a refused request when it runs, not when it is built" in {
+      import akka.actor.ActorSystem
+      import akka.stream.Materializer
+      import java.net.ServerSocket
+      import scala.concurrent.Await
+      import scala.concurrent.duration.DurationInt
+      implicit val system: ActorSystem = ActorSystem("ProxyWSPolicyTest")
+      val listener                     = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+      listener.setSoTimeout(1000)
+      val ws = new ProxyWS(AhcWSClientConfig(), None, Materializer(system), policy())
+      try {
+        val request = ws.url(s"http://127.0.0.1:${listener.getLocalPort}/") must not(throwA[Throwable])
+        Await.result(ws.url(s"http://127.0.0.1:${listener.getLocalPort}/").get(), 5.seconds) must throwA[OutboundDenied]
+        Await.result(ws.url(s"http://127.0.0.1:${listener.getLocalPort}/").withMethod("GET").stream(), 5.seconds) must throwA[OutboundDenied]
+        Await.result(ws.url("file:///etc/passwd").get(), 5.seconds) must throwA[OutboundDenied]
+        // nothing reached the loopback listener
+        listener.accept() must throwA[java.net.SocketTimeoutException]
+        request
+      } finally {
+        listener.close()
+        ws.close()
+        system.terminate()
+      }
+    }
+
     "keep them when application.conf allows them" in {
       val hardened = ProxyWS.harden(insecure, policy("thehive.outbound { allowInsecureTls = true, followRedirects = true }"))
       hardened.wsClientConfig.followRedirects must beTrue
