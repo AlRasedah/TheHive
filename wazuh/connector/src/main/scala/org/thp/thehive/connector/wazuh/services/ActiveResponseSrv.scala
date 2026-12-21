@@ -95,6 +95,7 @@ class ActiveResponseSrv @Inject() (
     observableSrv: ObservableSrv,
     organisationSrv: OrganisationSrv,
     logSrv: LogSrv,
+    guard: ActiveResponseGuard,
     db: Database
 ) {
   lazy val logger: Logger = Logger(getClass)
@@ -152,6 +153,9 @@ class ActiveResponseSrv @Inject() (
         else Success(())
       _       <- request.agents.find(!_.matches(agentIdPattern)).fold[Try[Unit]](Success(()))(a => Failure(BadRequestError(s"$a is not a Wazuh agent ID")))
       context <- contextOf(request)
+      // TH4-014: agent count, protected agents, addresses and accounts, rate; last, so that only
+      // a response that passed every other check is counted.
+      _ <- guard.check(authContext.organisation.toString, request.agents, request.allAgents, command.parameter, request.value)
     } yield (client, command, value, context)
 
     Future.fromTry(prepared).flatMap {
