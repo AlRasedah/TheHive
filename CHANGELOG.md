@@ -1,5 +1,34 @@
 # Change Log
 
+## TheHive 4 audit, Phase 4: low finding in the fork (2026-12-21, unreleased)
+
+Branch `claude/th4-phase4-*`, on top of the Phase 3 branch (it contains the Phase 1 to 3 fixes).
+
+### Fixed
+
+- **TH4-022** (low):
+  - The build fetched from `https://dl.bintray.com/thehive-project/maven/`, a repository host
+    shut down in 2021: whoever serves that name could supply build dependencies. The resolver
+    comes from the ScalliGraph submodule (the public TheHive-Project repository, not changed
+    here); `project/NoBintray.scala`, an sbt plugin on every project, drops it.
+  - `saveSvgAsPng.js` (dashboard chart export) treated an image URL as internal when it merely
+    contained TheHive's host name (`https://evil.example/?h=thehive.local`,
+    `https://thehive.local.evil.example/`). It compares origins now.
+
+### Not changed
+
+- The "nav host" part of TH4-022: its details were not received, and nothing in the navigation
+  code builds links from the request host. It needs the finding's file and line.
+
+### How it was verified
+
+- `sbt "show <project>/resolvers"` lists no Bintray resolver for scalligraph, thehive or the Wazuh
+  connector; `sbt update Test/compile` resolves and compiles every project without it.
+- `isExternal` run in Chromium on a page at `http://thehive.local:9000`: same-origin, relative and
+  `data:` URLs internal; a URL with the host in its query, a look-alike host, another scheme and
+  another host external. The previous version got three of those seven wrong.
+- `grunt build` succeeds.
+
 ## TheHive 4 audit, Phase 3: medium findings in the fork (2026-12-21, unreleased)
 
 Branch `claude/th4-phase3-*`, on top of the Phase 2 branch (it contains the Phase 1 and 2 fixes).
