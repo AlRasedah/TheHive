@@ -19,6 +19,11 @@ deployment only once it builds TheHive from this fork; until then its Phase 0 pr
   answers 403). A user notification already saved keeps working, except its AppendToFile
   and webhook notifiers, which are skipped. Organisation notifications, set by an
   organisation administrator, are unchanged.
+- **Active responses have limits** (TH4-014): no response on every agent at once, at most
+  5 agents per response, 10 responses per organisation per minute, and protected agents,
+  addresses and accounts. Set `wazuh.activeResponse.guardrails` in application.conf to
+  change them, and add your DNS servers, gateways, domain controllers, SOC network and
+  Wazuh managers to `protectedCidrs`.
 - **Attachments follow organisation visibility.** `/api/datastore/{id}` and
   `/api/datastorezip/{id}` answer 404 for an attachment that is not on an observable or task
   log of the caller's current organisation, or on the avatar of a user they can see. An
@@ -42,11 +47,23 @@ deployment only once it builds TheHive from this fork; until then its Phase 0 pr
   `.visible(organisationSrv)`, a case number that is not a number resolves to nothing, and
   `Router.downloadFile` serves an attachment only through the case and kind in its path
   (it ignored the case before).
+- **TH4-014** (critical): one active response could reach every agent of a Wazuh server
+  (`allAgents`) or any number of them, and block any address, including the manager, the
+  agent's own loopback or the cloud metadata address, with only the `manageAction`
+  permission and no rate limit. The new `ActiveResponseGuard`, read from application.conf
+  only (`wazuh.activeResponse.guardrails`, documented in `wazuh/README.md`), refuses
+  `allAgents` unless allowed, more than `maxAgents` (5) agents, agent 000 and configured
+  agents, protected address blocks (built-in loopback, link-local, multicast, broadcast,
+  plus configured ones; IP literals only, so no DNS query), protected accounts, and more
+  than `maxPerWindow` (10) responses per organisation per minute. A refused request is not
+  sent and not counted.
 
 ### Not changed
 
-- TH4-014 (fleet-wide active response guardrails) and TH4-017/018 (vulnerable JARs) come
-  with the rest of the report; they are not in this branch yet.
+- TH4-017/018 (vulnerable JARs) come with the rest of the report; they are not in this
+  branch yet.
+- The frontend's active response dialog is unchanged: a request the guardrails refuse
+  shows the server's error message.
 
 ### How it was verified
 
@@ -62,6 +79,11 @@ deployment only once it builds TheHive from this fork; until then its Phase 0 pr
   - `services/notification/notifiers/AppendToFileTest` (new): off by default; needs a
     directory; `../`, absolute paths outside, sub-directories, empty and `.` refused;
     symbolic link and directory refused; user settings drop AppendToFile and webhook.
+  - `wazuh/connector` `ActiveResponseGuardTest` (new, 11 tests): every agent refused by
+    default; agent count; agent 000 and configured agents; built-in and configured address
+    blocks (IPv4 and IPv6); host names and injected values refused; bad configuration
+    refused at start; protected accounts; rate per organisation, refused requests not
+    counted; built by Guice from application.conf. The connector's 18 tests pass.
 - The whole `thehiveCore` suite: 227 tests, all passing after one stale expectation was
   fixed (`StatusCtrlTest` expected the free tag colour `#000000`; the branding commit
   cba5408 made it `#c37331`, so it failed before this branch too). The Cortex, MISP and

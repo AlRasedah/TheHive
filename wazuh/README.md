@@ -87,6 +87,20 @@ Responses run from the SOAR are one-shot `add` actions: Wazuh's API does not sen
 block. To make blocks expire, use the timeout of the `<active-response>` block on the manager, or run the
 opposite action on the agent.
 
+### Limits on a response
+
+`wazuh.activeResponse.guardrails` in application.conf (not settable through the configuration API)
+limits what one response may reach. A refused request is not sent to Wazuh and not counted:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `allowAllAgents` | `false` | a response on every agent at once is refused |
+| `maxAgents` | `5` | most agents one response may name |
+| `protectedAgents` | `[]` | agents never sent a response; `000` (the manager) always |
+| `protectedCidrs` | `[]` | addresses never blocked; loopback, link-local (incl. 169.254.169.254), multicast and broadcast always. Add DNS servers, gateways, domain controllers, the SOC network and the Wazuh managers |
+| `protectedUsers` | `[]` | accounts never disabled; root, Administrator, SYSTEM, wazuh and ossec always |
+| `maxPerWindow`, `window` | `10`, `1 minute` | most responses an organisation may run within the window |
+
 ### Who can run a response
 
 The `manageAction` permission ("Run responders") controls active responses, as it does for Cortex responders.
