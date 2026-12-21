@@ -1,4 +1,5 @@
-<div class="container-fluid mt-xs">
+<div class="ar-login">
+<div class="ar-login-errors">
     <div class="text-danger" ng-repeat="schema in appConfig.schemaStatus" ng-if="schema.error">
         <div class="callout callout-danger">
             <h4>Error in {{schema.name}} schema: expected version {{schema.expectedVersion}}, got {{schema.currentVersion}}</h4>
@@ -6,10 +7,16 @@
         </div>
     </div>
 </div>
-
 <div class="login-box">
     <div class="login-logo">
-        <img src="images/logo.svg" height="70"/>
+        <span class="ar-lockup">
+            <img src="images/alrasedah-symbol.svg" alt="Al-Rasedah Technology logo"/>
+            <span class="ar-lockup-text">
+                <span class="ar-lockup-name">Al-Rasedah SOAR</span>
+                <span class="ar-lockup-ar" lang="ar" dir="rtl">الراصده التقنية</span>
+            </span>
+        </span>
+        <div class="ar-tagline">Wazuh-first incident response &middot; <strong>Wazuh Gold Partner</strong></div>
     </div>
     <div class="login-box-body">
         <p class="login-box-msg">Sign in to start your session</p>
@@ -56,4 +63,9 @@
     <div class="text-center mv-xs text-muted">
         <small>Version: {{version}}</small>
     </div>
+    <div class="text-center ar-attribution">
+        Based on <a href="https://github.com/TheHive-Project/TheHive" target="_blank" rel="noopener">TheHive Project</a>,
+        <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noopener">AGPL-V3</a>
+    </div>
+</div>
 </div>
