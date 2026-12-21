@@ -11,7 +11,7 @@ import org.thp.scalligraph.traversal.TraversalOps._
 import org.thp.scalligraph.{EntityIdOrName, NotFoundError}
 import org.thp.thehive.controllers.HttpHeaderParameterEncoding
 import org.thp.thehive.services.AttachmentOps._
-import org.thp.thehive.services.AttachmentSrv
+import org.thp.thehive.services.{AttachmentSrv, OrganisationSrv}
 import play.api.http.HttpEntity
 import play.api.mvc._
 
@@ -25,6 +25,7 @@ class AttachmentCtrl @Inject() (
     entrypoint: Entrypoint,
     appConfig: ApplicationConfig,
     attachmentSrv: AttachmentSrv,
+    organisationSrv: OrganisationSrv,
     db: Database,
     ec: ExecutionContext
 ) {
@@ -38,7 +39,7 @@ class AttachmentCtrl @Inject() (
         val filename = name.getOrElse(id).map(c => if (forbiddenChar.contains(c)) '_' else c)
         attachmentSrv
           .get(EntityIdOrName(id))
-          .visible
+          .visible(organisationSrv)
           .getOrFail("Attachment")
           .filter(attachmentSrv.exists)
           .map { attachment =>
@@ -64,7 +65,7 @@ class AttachmentCtrl @Inject() (
         val filename = name.getOrElse(id).map(c => if (forbiddenChar.contains(c)) '_' else c)
         attachmentSrv
           .get(EntityIdOrName(id))
-          .visible
+          .visible(organisationSrv)
           .getOrFail("Attachment")
           .filter(attachmentSrv.exists)
           .flatMap { attachment =>

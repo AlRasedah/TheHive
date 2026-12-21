@@ -68,7 +68,7 @@ class StatusCtrlTest extends PlaySpecification with TestAppBuilder {
           "capabilities"         -> Seq("changePassword", "setPassword", "authByKey"),
           "ssoAutoLogin"         -> config.get[Boolean]("user.autoCreateOnSso"),
           "pollingDuration"      -> 1000,
-          "freeTagDefaultColour" -> "#000000"
+          "freeTagDefaultColour" -> "#c37331"
         ),
         "schemaStatus" -> Json.arr(
           Json.obj("name" -> "thehive", "currentVersion" -> 99, "expectedVersion" -> 99, "error" -> JsNull)

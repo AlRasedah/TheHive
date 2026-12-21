@@ -1,5 +1,72 @@
 # Change Log
 
+## TheHive 4 audit, Phase 1: critical fixes in the fork (2026-12-21, unreleased)
+
+Branch `claude/th4-phase1-*`, off `claude/ecstatic-dirac-qhx4xs`. Fixes for the critical
+findings of the TheHive 4 audit that are in TheHive's own code. The deployed stack in
+AlRasedah/wazuh-thehive-soar runs the stock `thehiveproject/thehive4` image, so these reach a
+deployment only once it builds TheHive from this fork; until then its Phase 0 proxy rules
+(no `/fs`, no `PUT /api/config/{user,organisation}/notification`) block the same paths.
+
+### Read this before upgrading
+
+- **AppendToFile notifications are off.** To keep one, set
+  `notification.appendToFile.enabled = true` and `notification.appendToFile.directory` in
+  application.conf; the notifier then writes only to regular files directly in that
+  directory (a name, or a full path inside it). Other paths are refused when the
+  notification is loaded.
+- **Users can no longer set their own notifications** (`PUT /api/config/user/notification`
+  answers 403). A user notification already saved keeps working, except its AppendToFile
+  and webhook notifiers, which are skipped. Organisation notifications, set by an
+  organisation administrator, are unchanged.
+- **Attachments follow organisation visibility.** `/api/datastore/{id}` and
+  `/api/datastorezip/{id}` answer 404 for an attachment that is not on an observable or task
+  log of the caller's current organisation, or on the avatar of a user they can see. An
+  attachment nothing links to is no longer downloadable.
+
+### Fixed
+
+- **TH4-001** (critical): any signed-in user could save notification settings that made
+  TheHive append to any file it can write (AppendToFile) or post case data to a webhook.
+  `ConfigCtrl.userSet` refuses the `notification` path; `NotificationActor` drops
+  AppendToFile and webhook notifiers from user settings (`NotificationActor.userAllowed`);
+  `AppendToFileProvider` is off by default, confined to one directory, refuses `..`,
+  symbolic links and non-regular files, and opens the file with `NOFOLLOW_LINKS`. The
+  webhook endpoint addresses themselves are checked with the ProxyWS fix (TH4-005, Phase 2).
+- **TH4-002** (critical): `AttachmentOps.visible` was a TODO that returned every attachment,
+  so any user of any organisation could download any attachment by its hash. It now goes
+  through observables and logs of the current organisation (`organisationIds`) or a visible
+  user's avatar; `AttachmentCtrl` passes the organisation service.
+- **TH4-003** (critical): TheHiveFS (`/fs`, WebDAV) checked organisation visibility only on
+  the case list. `VFS` now resolves every `/cases/{number}/...` path through
+  `.visible(organisationSrv)`, a case number that is not a number resolves to nothing, and
+  `Router.downloadFile` serves an attachment only through the case and kind in its path
+  (it ignored the case before).
+
+### Not changed
+
+- TH4-014 (fleet-wide active response guardrails) and TH4-017/018 (vulnerable JARs) come
+  with the rest of the report; they are not in this branch yet.
+
+### How it was verified
+
+- New and rewritten tests, all passing with `sbt "thehiveCore/testOnly ..."`:
+  - `controllers/v0/AttachmentCtrlTest`: cert and soc download an attachment of their shared
+    observable (body checked); pug gets 404 for both routes; an orphan attachment gets 404;
+    `visible` per organisation.
+  - `controllers/dav/VFSTest` (new): cert sees case #2, its listing and attachment; pug sees
+    none of them and gets 403/404 on the download; `cases/two`, `cases/2x` resolve to
+    nothing; an attachment is not served through another case.
+  - `controllers/v0/ConfigCtrlTest`: `notification` (any case, leading space, sub-keys) is
+    refused with 403 for a user; other user settings still save.
+  - `services/notification/notifiers/AppendToFileTest` (new): off by default; needs a
+    directory; `../`, absolute paths outside, sub-directories, empty and `.` refused;
+    symbolic link and directory refused; user settings drop AppendToFile and webhook.
+- The whole `thehiveCore` suite: 227 tests, all passing after one stale expectation was
+  fixed (`StatusCtrlTest` expected the free tag colour `#000000`; the branding commit
+  cba5408 made it `#c37331`, so it failed before this branch too). The Cortex, MISP and
+  Wazuh connector modules compile with their tests.
+
 ## Al-Rasedah SOAR: Wazuh connector and branding (2026-12-12, unreleased)
 
 Changes on the branch `claude/ecstatic-dirac-qhx4xs` of AlRasedah/TheHive, on top of
