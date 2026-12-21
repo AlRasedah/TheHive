@@ -66,6 +66,13 @@
         <!-- Right side -->
 
         <div class="pull-right" if-permission="manageCase" allowed="{{userPermissions}}">
+            <span class="ml-xxs pull-right" ng-if="isWazuhEnabled()" if-permission="manageAction" allowed="{{userPermissions}}">
+                <span class="mr-xxs text-primary">|</span>
+                <a href class="text-primary noline" ng-click="openWazuhResponse('case', caze._id)">
+                    <i class="text-warning fa fa-shield"></i>
+                    Wazuh response
+                </a>
+            </span>
             <span class="ml-xxs pull-right" uib-dropdown ng-if="appConfig.connectors.cortex.enabled" if-permission="manageAction" allowed="{{userPermissions}}">
                 <span class="mr-xxs text-primary">|</span>
 

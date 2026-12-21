@@ -2,7 +2,7 @@
  * Controller for main page
  */
 angular.module('theHiveControllers').controller('RootCtrl',
-    function ($scope, $rootScope, $timeout, $uibModal, $location, $state, AuthenticationSrv, AnalyzerSrv, StreamSrv, StreamQuerySrv, CaseSrv, CaseTemplateSrv, CustomFieldsSrv, NotificationSrv, AppLayoutSrv, VersionSrv, currentUser, appConfig) {
+    function ($scope, $rootScope, $timeout, $uibModal, $location, $state, AuthenticationSrv, AnalyzerSrv, StreamSrv, StreamQuerySrv, CaseSrv, CaseTemplateSrv, CustomFieldsSrv, NotificationSrv, AppLayoutSrv, VersionSrv, WazuhSrv, currentUser, appConfig) {
         'use strict';
 
         if (currentUser === 520) {
@@ -16,6 +16,15 @@ angular.module('theHiveControllers').controller('RootCtrl',
         $rootScope.layoutSrv = AppLayoutSrv;
         $scope.appConfig = appConfig;
         $scope.hasCortexConnector = VersionSrv.hasCortexConnector();
+        $scope.hasWazuh = VersionSrv.hasWazuh();
+
+        // Available in every view and dialog: open the Wazuh active response dialog for a case, an alert or an observable
+        $rootScope.openWazuhResponse = function (contextType, contextId, options) {
+            return WazuhSrv.openResponse(angular.extend({ contextType: contextType, contextId: contextId }, options || {}));
+        };
+        $rootScope.isWazuhEnabled = function () {
+            return VersionSrv.hasWazuh();
+        };
 
         $scope.querystring = '';
         $scope.view = {
@@ -27,12 +36,12 @@ angular.module('theHiveControllers').controller('RootCtrl',
 
         StreamSrv.init();
         VersionSrv.startMonitoring(function (conf) {
-            var connectors = ['misp', 'cortex'];
+            var connectors = ['misp', 'cortex', 'wazuh'];
 
             _.each(connectors, function (connector) {
                 var currentStatus = $scope.appConfig.connectors[connector];
                 var newStatus = conf.connectors[connector];
-                if (currentStatus && currentStatus.enabled === newStatus.enabled &&
+                if (currentStatus && newStatus && currentStatus.enabled === newStatus.enabled &&
                     newStatus.enabled === true &&
                     currentStatus.status !== newStatus.status) {
 
@@ -48,6 +57,7 @@ angular.module('theHiveControllers').controller('RootCtrl',
 
             $scope.appConfig = conf;
             $scope.hasCortexConnector = VersionSrv.hasCortexConnector();
+            $scope.hasWazuh = VersionSrv.hasWazuh();
         });
 
         CaseTemplateSrv.list().then(function (templates) {

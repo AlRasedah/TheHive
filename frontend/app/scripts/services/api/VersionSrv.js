@@ -42,6 +42,14 @@
                     }
                 },
 
+                hasWazuh: function() {
+                    try {
+                        return cache.connectors.wazuh.enabled === true;
+                    } catch (err) {
+                        return false;
+                    }
+                },
+
                 hasCortex: function() {
                     try {
                         var service = cache.connectors.cortex;
