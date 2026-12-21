@@ -60,7 +60,7 @@ module.exports = function(config) {
       'bower_components/angular-page-loader/dist/angular-page-loader.js',
       'bower_components/angular-images-resizer/angular-images-resizer.js',
       'bower_components/angular-base64-upload/src/angular-base64-upload.js',
-      'bower_components/jquery-ui/jquery-ui.js',
+      'bower_components/jquery-ui/dist/jquery-ui.js',
       'bower_components/angular-ui-sortable/sortable.js',
       'bower_components/js-base64/base64.js',
       'bower_components/angular-scroll/angular-scroll.js',

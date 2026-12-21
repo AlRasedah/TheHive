@@ -667,8 +667,9 @@ angular.module('thehive', [
             tables: true,
             sanitize: true,
             highlight: function (code, lang) {
-                if (lang) {
-                    return hljs.highlight(lang, code, true).value;
+                // highlight.js 10.7+ API (TH4-013); an unknown language falls back to auto-detection
+                if (lang && hljs.getLanguage(lang)) {
+                    return hljs.highlight(code, {language: lang, ignoreIllegals: true}).value;
                 } else {
                     return hljs.highlightAuto(code).value;
                 }
