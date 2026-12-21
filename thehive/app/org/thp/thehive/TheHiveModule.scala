@@ -26,6 +26,19 @@ import play.api.{Configuration, Environment, Logger}
 
 import javax.inject.{Inject, Provider, Singleton}
 
+object TheHiveModule {
+
+  /** TH4-017..020: the packaged server leaves out the HDFS and Cassandra libraries (project/UnusedBackends.scala).
+    * Say so at start, rather than fail later on a missing class.
+    */
+  def requireBackend(required: Boolean, className: String, what: String): Unit =
+    if (required && scala.util.Try(Class.forName(className, false, getClass.getClassLoader)).isFailure)
+      sys.error(
+        s"$what is not available in this build: its libraries are left out of the package. " +
+          "Rebuild with THEHIVE_FULL_BACKENDS=1 set, or use BerkeleyDB (database) and local or S3 storage (attachments)."
+      )
+}
+
 class TheHiveModule(environment: Environment, configuration: Configuration) extends AbstractModule with ScalaModule with AkkaGuiceSupport {
   lazy val logger: Logger = Logger(getClass)
 
@@ -63,14 +76,24 @@ class TheHiveModule(environment: Environment, configuration: Configuration) exte
     notifierBindings.addBinding.to[WebhookProvider]
 
     configuration.get[String]("db.provider") match {
-      case "janusgraph" => bind[Database].toProvider[JanusDatabaseProvider]
+      case "janusgraph" =>
+        configuration.getOptional[String]("db.janusgraph.storage.backend").foreach { backend =>
+          TheHiveModule.requireBackend(
+            backend == "cql" || backend == "cassandra",
+            "org.janusgraph.diskstorage.cql.CQLStoreManager",
+            s"Database storage backend $backend (Cassandra)"
+          )
+        }
+        bind[Database].toProvider[JanusDatabaseProvider]
       case other        => sys.error(s"Authentication provider [$other] is not recognized")
     }
 
     configuration.get[String]("storage.provider") match {
       case "localfs"  => bind(classOf[StorageSrv]).to(classOf[LocalFileSystemStorageSrv])
       case "database" => bind(classOf[StorageSrv]).to(classOf[DatabaseStorageSrv])
-      case "hdfs"     => bind(classOf[StorageSrv]).to(classOf[HadoopStorageSrv])
+      case "hdfs" =>
+        TheHiveModule.requireBackend(required = true, "org.apache.hadoop.fs.FileSystem", "Storage provider hdfs")
+        bind(classOf[StorageSrv]).to(classOf[HadoopStorageSrv])
       case "s3"       => bind(classOf[StorageSrv]).to(classOf[S3StorageSrv])
       case other      => sys.error(s"Storage provider [$other] is not recognized")
     }

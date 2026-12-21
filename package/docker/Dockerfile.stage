@@ -1,0 +1,22 @@
+# TheHive (Al-Rasedah fork) from a server already built on the host:
+#   sbt thehive/stage
+#   docker build -f package/docker/Dockerfile.stage -t alrasedah-thehive4 .
+# Same runtime as package/docker/Dockerfile (TH4-021: Temurin 11 on Ubuntu 22.04).
+
+ARG JRE_IMAGE=eclipse-temurin:11-jre-jammy
+FROM ${JRE_IMAGE}
+COPY target/universal/stage /opt/thehive
+COPY package/docker/entrypoint /opt/thehive/entrypoint
+RUN apt-get update && apt-get upgrade -y && apt-get clean && rm -rf /var/lib/apt/lists/* && \
+  groupadd -g 1000 thehive && useradd --system --uid 1000 --gid 1000 thehive && \
+  mkdir -p /etc/thehive /var/log/thehive && \
+  cp /opt/thehive/conf/logback.xml /etc/thehive/logback.xml && \
+  chown -R root:root /opt/thehive && \
+  chmod -R a+rX,go-w /opt/thehive && chmod 755 /opt/thehive/bin/thehive /opt/thehive/bin/migrate /opt/thehive/bin/cloner && \
+  touch /var/log/thehive/application.log && \
+  chown -R thehive:thehive /var/log/thehive /etc/thehive && \
+  chmod +x /opt/thehive/entrypoint
+USER thehive
+EXPOSE 9000
+WORKDIR /opt/thehive
+ENTRYPOINT ["/opt/thehive/entrypoint"]

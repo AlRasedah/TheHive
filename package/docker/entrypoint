@@ -140,7 +140,7 @@ then
       then
         echo "storage.username = \"${CQL_USERNAME}\"" >> "${CONFIG_FILE}"
         echo "storage.password = \"${CQL_PASSWORD}\"" >> "${CONFIG_FILE}"
-        echo "Using ${CQL_USERNAME} as cassandra username and ${CQL_PASSWORD} as its password"
+        echo "Using ${CQL_USERNAME} as cassandra username"
       fi
       echo "storage.cql.cluster-name = thp"   >> "${CONFIG_FILE}"
       echo "storage.cql.keyspace = thehive"   >> "${CONFIG_FILE}"

@@ -1,0 +1,9 @@
+# Docker builds (package/docker): send the sources, not what builds leave behind.
+# Dockerfile.stage needs target/universal/stage, so only that part of target/ is sent.
+**/target/
+!target/universal/stage/
+**/node_modules/
+frontend/bower_components/
+frontend/dist/
+.git
+**/*.log

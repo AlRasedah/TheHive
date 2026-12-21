@@ -1,5 +1,80 @@
 # Change Log
 
+## TheHive 4 audit, Phase 6: vulnerable libraries and the runtime image (2026-12-21, unreleased)
+
+Branch `claude/th4-phase6-*`, on top of the Phase 5 branch (it contains the Phase 1 to 5 fixes).
+Covers TH4-017 to TH4-021.
+
+### Read this before upgrading
+
+- **The packaged server no longer contains the HDFS and Cassandra backends.** Their libraries held
+  most of the known vulnerabilities of the old image (TH4-017 to TH4-020). BerkeleyDB or the
+  in-memory database, Lucene or Elasticsearch indexes, and local or S3 attachment storage work as
+  before. With `storage.provider = hdfs` or `db.janusgraph.storage.backend = cql` the server now
+  stops at start with a message saying so. To package them again, build with the environment
+  variable `THEHIVE_FULL_BACKENDS=1` set (the vulnerable libraries then come back too).
+- **Play 2.8.22** instead of 2.8.13 (sbt plugin), and with it Akka 2.6.21.
+- **The Docker image runs on Eclipse Temurin 11 (Ubuntu 22.04)** instead of OpenJDK 8 on Debian 11
+  (TH4-021), as user `thehive` (uid 1000). `package/docker/Dockerfile` builds the server from these
+  sources; the new `package/docker/Dockerfile.stage` packages a server already built with
+  `sbt thehive/stage`. If you run the container with a read-only root file system, make
+  `/var/log/thehive` writable (a volume or tmpfs), or the log file cannot be opened (logs still go
+  to the console).
+
+### Fixed
+
+- **TH4-017 / TH4-018** (critical): commons-text 1.10.0 (CVE-2022-42889, Text4Shell),
+  jackson-databind 2.12.7.1 with jackson-module-scala 2.12.7 (CVE-2022-42003, CVE-2022-42004).
+  snakeyaml (CVE-2022-1471), commons-configuration2 (CVE-2022-33980) and jackson-mapper-asl 1.9.13
+  are no longer in the package (snakeyaml is 1.33 where tests still pull it). The versions are set
+  for every project in `project/SecurityUpdates.scala`, because the ScalliGraph submodule sets
+  older ones build-wide and those used to win.
+- **TH4-019** (high): Play 2.8.22, logback 1.2.13 in the server (CVE-2023-6378), bcprov-jdk15on 1.70,
+  zip4j 2.11.5 (CVE-2023-22899).
+- **TH4-020** (high): netty 4.0.56 (end of life), Jetty 9.4.43, nimbus-jose-jwt 9.8.1,
+  json-smart 2.4.7, commons-compress 1.21, hadoop 3.3.2, ZooKeeper 3.5.6, Groovy, the DataStax
+  driver and c3p0 are no longer in the package (`project/UnusedBackends.scala`). `lib/` went from
+  319 JARs (194 MB) to 204 (133 MB).
+- **TH4-021** (high): the image moves to Temurin 11 on Ubuntu 22.04 with the distribution's
+  updates applied at build time, and the server files belong to root and cannot be changed by the
+  user it runs as.
+- The image's entrypoint printed the Cassandra password in the container log; it now prints only
+  the user name.
+
+### Not changed
+
+- **BouncyCastle** stays on the jdk15on line (1.70, its last release). The 2023-2024 fixes are only
+  in bcprov-jdk18on, whose API drops two calls that ScalliGraph's PKI authentication uses: that
+  needs a change in the submodule.
+- **akka-http** stays 10.1.15: Play 2.8 is built on that line; moving needs Play 2.9 or later.
+- **commons-configuration 1.10** stays: JanusGraph needs it.
+- The image is not rebuilt by this repository's CI; build it with one of the two Dockerfiles.
+
+### How it was verified
+
+- `sbt thehiveCore/test thehiveWazuh/test thehiveCortex/test thehiveMisp/test clientCommon/test`
+  (Java 11): 260 (16 pending), 35, 20, 8 and 13 tests pass, including the new
+  `TheHiveModuleBackendTest` (a backend whose library is missing is refused with the message).
+- `sbt thehive/stage`: `lib/` holds play 2.8.22, logback 1.2.13, jackson-databind 2.12.7.1,
+  commons-text 1.10.0, bcprov-jdk15on 1.70, zip4j 2.11.5, and no hadoop, ZooKeeper, Jetty, netty,
+  Groovy, Cassandra, c3p0, snakeyaml, nimbus, json-smart, commons-configuration2, commons-compress
+  or jackson-mapper-asl JAR.
+- The staged server with the mock Wazuh API: starts with no missing-class error, `seed.sh` runs,
+  agents are listed for an analyst (403 for the read-only user), a case is created (201); the
+  Phase 5 UI script (three users, approval, history) and the Phase 3 UI script (login, alerts,
+  Markdown, avatar, Wazuh page, CSRF) pass; a file observable downloads as an encrypted ZIP that
+  opens with the password `malware` (zip4j 2.11.5).
+- With `db.janusgraph.storage.backend = cql`, and with `storage.provider = hdfs`, the staged server
+  stops at start with the "not available in this build" message.
+- `docker build -f package/docker/Dockerfile.stage`: OpenJDK 11.0.33 on Ubuntu 22.04.5, runs as
+  `thehive` (uid 1000), 204 JARs; started with `--read-only` it answers `/api/status` (200). The
+  first build showed that `bin/thehive` was not executable for that user; both Dockerfiles now set
+  the permissions. `package/docker/Dockerfile` (build from source) was not built here.
+- On the way: with logback 1.2.13 on its test classpath, the Cortex connector suite hung at start
+  (3 runs out of 3; it passes without it, bisected over the pinned libraries). logback 1.2.13 is
+  therefore set for the packaged server only; the connectors' test classpaths keep the version
+  ScalliGraph sets.
+
 ## TheHive 4 audit, Phase 5: rest of TH4-014 and TH4-016 (2026-12-21, unreleased)
 
 Branch `claude/th4-phase5-*`, on top of the Phase 4 branch (it contains the Phase 1 to 4 fixes).

@@ -8,7 +8,7 @@ object Dependencies {
   lazy val playLogback             = "com.typesafe.play"          %% "play-logback"                       % play.core.PlayVersion.current
   lazy val playGuice               = "com.typesafe.play"          %% "play-guice"                         % play.core.PlayVersion.current
   lazy val playFilters             = "com.typesafe.play"          %% "filters-helpers"                    % play.core.PlayVersion.current
-  lazy val logbackClassic          = "ch.qos.logback"              % "logback-classic"                    % "1.2.8"
+  lazy val logbackClassic          = "ch.qos.logback"              % "logback-classic"                    % "1.2.13" // TH4-019: CVE-2023-6378
   lazy val playMockws              = "de.leanovate.play-mockws"   %% "play-mockws"                        % "2.8.0"
   lazy val akkaActor               = "com.typesafe.akka"          %% "akka-actor"                         % akkaVersion
   lazy val akkaCluster             = "com.typesafe.akka"          %% "akka-cluster"                       % akkaVersion
@@ -27,13 +27,15 @@ object Dependencies {
   lazy val scalactic               = "org.scalactic"              %% "scalactic"                          % "3.2.3"
   lazy val scalaGuice              = "net.codingwell"             %% "scala-guice"                        % "4.2.11"
   lazy val shapeless               = "com.chuusai"                %% "shapeless"                          % "2.3.3"
-  lazy val bouncyCastle            = "org.bouncycastle"            % "bcprov-jdk15on"                     % "1.68"
+  // TH4-019: 1.70 is the last of the jdk15on line. The 2023-2024 fixes are only in bcprov-jdk18on,
+  // whose API drops two calls ScalliGraph's PkiAuthSrv makes (a change in the submodule).
+  lazy val bouncyCastle            = "org.bouncycastle"            % "bcprov-jdk15on"                     % "1.70"
   lazy val apacheConfiguration     = "commons-configuration"       % "commons-configuration"              % "1.10"
   lazy val macroParadise           = "org.scalamacros"             % "paradise"                           % "2.1.1" cross CrossVersion.full
   lazy val chimney                 = "io.scalaland"               %% "chimney"                            % "0.6.1"
   lazy val reflections             = "org.reflections"             % "reflections"                        % "0.9.12"
   lazy val hadoopClient            = "org.apache.hadoop"           % "hadoop-client"                      % "3.3.2" exclude ("log4j", "log4j")
-  lazy val zip4j                   = "net.lingala.zip4j"           % "zip4j"                              % "2.6.4"
+  lazy val zip4j                   = "net.lingala.zip4j"           % "zip4j"                              % "2.11.5" // CVE-2023-22899
   lazy val alpakka                 = "com.lightbend.akka"         %% "akka-stream-alpakka-json-streaming" % "2.0.2"
   lazy val handlebars              = "com.github.jknack"           % "handlebars"                         % "4.2.0"
   lazy val playMailer              = "com.typesafe.play"          %% "play-mailer"                        % "8.0.1"
