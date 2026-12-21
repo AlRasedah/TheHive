@@ -36,6 +36,12 @@ class AuthenticationCtrl @Inject() (
         val organisation: Option[EntityIdOrName] = request.body("organisation").map(EntityIdOrName(_)) orElse requestOrganisation(request)
         val code: Option[String]                 = request.body("code")
         for {
+          // TH4-007: a locked account is refused before any provider checks the password, with
+          // the same answer as a wrong password, so a locked account is no password oracle.
+          _ <- db.roTransaction(implicit graph => userSrv.get(EntityIdOrName(login)).has(_.locked, true).exists) match {
+            case true => Failure(AuthenticationError("Authentication failure"))
+            case _    => Success(())
+          }
           authContext <- authSrv.authenticate(login, password, organisation, code)
           user <- db.roTransaction { implicit graph =>
             userSrv

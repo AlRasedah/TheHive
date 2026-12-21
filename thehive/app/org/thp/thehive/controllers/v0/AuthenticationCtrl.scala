@@ -4,7 +4,7 @@ import org.thp.scalligraph.auth.{AuthSrv, RequestOrganisation}
 import org.thp.scalligraph.controllers.{Entrypoint, FieldsParser}
 import org.thp.scalligraph.models.Database
 import org.thp.scalligraph.traversal.TraversalOps._
-import org.thp.scalligraph.{AuthorizationError, EntityIdOrName, EntityName}
+import org.thp.scalligraph.{AuthenticationError, AuthorizationError, EntityIdOrName, EntityName}
 import org.thp.thehive.controllers.v0.Conversion._
 import org.thp.thehive.services.UserOps._
 import org.thp.thehive.services.UserSrv
@@ -39,6 +39,12 @@ class AuthenticationCtrl @Inject() (
         val organisation: Option[EntityIdOrName] = request.body("organisation").map(EntityIdOrName(_)) orElse requestOrganisation(request)
         val code: Option[String]                 = request.body("code")
         for {
+          // TH4-007: a locked account is refused before any provider checks the password, with
+          // the same answer as a wrong password, so a locked account is no password oracle.
+          _ <- db.roTransaction(implicit graph => userSrv.get(EntityIdOrName(login)).has(_.locked, true).exists) match {
+            case true => Failure(AuthenticationError("Authentication failure"))
+            case _    => Success(())
+          }
           authContext <- authSrv.authenticate(login, password, organisation, code)
           user        <- db.roTransaction(userSrv.get(EntityName(authContext.userId))(_).richUser(authContext).getOrFail("User"))
           _           <- if (user.locked) Failure(AuthorizationError("Your account is locked")) else Success(())

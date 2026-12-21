@@ -17,6 +17,8 @@ import scala.concurrent.duration.Duration
 import scala.util.{Failure, Success, Try}
 
 object LocalPasswordAuthSrv {
+  val defaultMaxAttempts: Int     = 5
+  val defaultResetAfter: Duration = Duration(15, "minutes")
 
   def hashPassword(password: String): String =
     SecureHash.createHash(password)
@@ -91,7 +93,7 @@ class LocalPasswordAuthSrv(db: Database, userSrv: UserSrv, localUserSrv: LocalUs
     db.roTransaction { implicit graph =>
       userSrv
         .getOrFail(EntityIdOrName(username))
-    }.filter(user => isValidPassword(user, password))
+    }.filter(user => !user.locked && isValidPassword(user, password)) // TH4-007: locked first, no password oracle
       .map(user => localUserSrv.getAuthContext(request, user.login, organisation))
       .getOrElse(Failure(AuthenticationError("Authentication failure")))
 
@@ -119,8 +121,9 @@ class LocalPasswordAuthSrv(db: Database, userSrv: UserSrv, localUserSrv: LocalUs
 class LocalPasswordAuthProvider @Inject() (db: Database, userSrv: UserSrv, localUserSrv: LocalUserSrv) extends AuthSrvProvider {
   override val name: String = "local"
   override def apply(config: Configuration): Try[AuthSrv] = {
-    val maxAttempts = config.getOptional[Int]("maxAttempts")
-    val resetAfter  = config.getOptional[Duration]("resetAfter")
+    // TH4-007: brute-force lockout is on unless set to 0: 5 failures lock the account for 15 minutes.
+    val maxAttempts = Some(config.getOptional[Int]("maxAttempts").getOrElse(LocalPasswordAuthSrv.defaultMaxAttempts)).filter(_ > 0)
+    val resetAfter  = Some(config.getOptional[Duration]("resetAfter").getOrElse(LocalPasswordAuthSrv.defaultResetAfter))
     Success(new LocalPasswordAuthSrv(db, userSrv, localUserSrv, maxAttempts, resetAfter))
   }
 }

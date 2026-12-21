@@ -19,4 +19,22 @@ class AuthenticationCtrlTest extends PlaySpecification with TestAppBuilder {
 
     status(resultOut) must equalTo(200).updateMessage(s => s"$s\n${contentAsString(result)}")
   }
+
+  "answer a locked account like a wrong password (TH4-007)" in testApp { app =>
+    import org.thp.scalligraph.EntityName
+    import org.thp.scalligraph.models.Database
+    import org.thp.scalligraph.traversal.TraversalOps._
+    import org.thp.thehive.services.UserSrv
+    app[Database].tryTransaction { implicit graph =>
+      app[UserSrv].get(EntityName("certuser@thehive.local")).update(_.locked, true).getOrFail("User")
+    }
+    def login(password: String) =
+      app[AuthenticationCtrl].login(
+        FakeRequest("POST", "/api/v0/login").withJsonBody(Json.obj("user" -> "certuser@thehive.local", "password" -> password))
+      )
+    val right = login("my-secret-password")
+    val wrong = login("wrong")
+    status(right) must equalTo(status(wrong))
+    contentAsString(right) must equalTo(contentAsString(wrong))
+  }
 }
