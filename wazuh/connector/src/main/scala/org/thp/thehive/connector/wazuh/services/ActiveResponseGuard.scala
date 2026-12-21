@@ -44,7 +44,7 @@ object GuardrailSettings {
     GuardrailSettings(
       allowAllAgents = c.getOptional[Boolean]("allowAllAgents").getOrElse(false),
       maxAgents = c.getOptional[Int]("maxAgents").getOrElse(5).max(1),
-      protectedAgents = strings("protectedAgents").toSet + "000",
+      protectedAgents = strings("protectedAgents").map(_.trim.toLowerCase).toSet + "000", // UUIDs in any case (TH4-016)
       protectedCidrs = (builtInCidrs ++ strings("protectedCidrs")).map(Cidr.parse(_).get),
       protectedUsers = builtInUsers ++ strings("protectedUsers").map(_.toLowerCase),
       maxPerWindow = c.getOptional[Int]("maxPerWindow").getOrElse(10).max(1),

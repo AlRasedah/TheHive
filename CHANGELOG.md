@@ -1,5 +1,105 @@
 # Change Log
 
+## TheHive 4 audit, Phase 3: medium findings in the fork (2026-12-21, unreleased)
+
+Branch `claude/th4-phase3-*`, on top of the Phase 2 branch (it contains the Phase 1 and 2 fixes).
+
+### Read this before upgrading
+
+- **Requests signed in with the session cookie need the XSRF token** (TH4-009). TheHive's pages
+  already send it (`X-THEHIVE-XSRF-TOKEN`, from the `THEHIVE-XSRF-TOKEN` cookie the first page
+  sets). Scripts that sign in with `/api/login` and a cookie jar must send it too, as
+  `wazuh/mock/seed.sh` now does. API key requests (no cookie) are not checked. The session cookie
+  is `HttpOnly` and `SameSite=Strict`; behind HTTPS, also set `play.http.session.secure = true` and
+  `play.filters.csrf.cookie.secure = true`.
+- **Every response carries security headers** (TH4-009): a Content-Security-Policy (scripts,
+  styles, images and connections from TheHive itself only; no framing; no plugins),
+  `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`. A page that embeds TheHive in
+  a frame stops working. Change them under `play.filters.headers` in application.conf.
+- **Avatars are PNG, JPEG, GIF or WebP images of at most 1 MiB** (TH4-010). Others are refused
+  with 400. An avatar stored before (an SVG, say) is served as `application/octet-stream`.
+- **Attachment ZIPs use AES-256** (TH4-011). 7-Zip, recent unzip and most tools open them; the
+  Windows Explorer ZIP folder does not. `datastore.attachment.zipEncryption = zipcrypto` brings
+  back the old, broken encryption.
+- **MISP attachments over 50 MiB are skipped** (TH4-011), with an error in the log;
+  `misp.attachment.maxSize` changes the limit.
+- **The log level API refuses OFF, ALL and unknown levels** (TH4-011) and records every change.
+- **Move the API key of the Wazuh integration out of ossec.conf** (TH4-016): put it in
+  `/var/ossec/etc/alrasedah-soar.json` as `"api_key"` (root:wazuh, mode 640) and remove `<api_key>`.
+  A key on the command line still works, with a warning in `integrations.log`.
+
+### Fixed
+
+- **TH4-009** (medium): no Content-Security-Policy, X-Frame-Options or nosniff header, and no
+  cross-site request forgery check (`play.filters.enabled = []`), with a `SameSite=Lax` session
+  cookie. `thehive/conf/play/reference-overrides.conf` now enables Play's `CSRFFilter`
+  (requests carrying a cookie must send the token) and `SecurityHeadersFilter`, and sets the
+  session cookie `HttpOnly` and `SameSite=Strict`. The policy allows `'unsafe-eval'` (AngularJS
+  expressions), inline styles and `blob:` workers (Ace), as the UI needs them. The same settings
+  were in the SOAR's Phase 0 application.conf; they are now TheHive's defaults.
+- **TH4-010** (medium): `PATCH /api/v1/user/{id}` decoded any Base64 as the avatar, with no size
+  limit (bad Base64 gave a 500), and stored it as `image/jpeg`; an avatar uploaded when a user is
+  created kept the uploader's content type, so an `image/svg+xml` avatar ran scripts from
+  TheHive's origin when opened. `AvatarImage` checks the size before decoding, refuses bad
+  Base64, and takes the type from the first bytes (PNG, JPEG, GIF, WebP; no SVG or HTML).
+  `GET /api/v1/user/{id}/avatar` serves only those types, with `default-src 'none'; sandbox`.
+- **TH4-011** (medium):
+  - `GET /api/v0/datastorezip/{id}` encrypted with PKWARE ZipCrypto, which known-plaintext
+    attacks break. It uses AES-256 (`datastore.attachment.zipEncryption`).
+  - `POST /api/v1/admin/log/set/{logger}/{level}` (platform administrators) could set any
+    logger, the root one included, to `OFF`, read an unknown level as `INFO`, and left no trace.
+    It accepts TRACE, DEBUG, INFO, WARN and ERROR, refuses changes to the
+    `org.thp.thehive.security` logger, and logs each change there at WARN with the user, the
+    logger, the new and the previous level. That logger keeps level INFO, so changing a parent
+    does not hide the record.
+  - The MISP import wrote attachments of any size to a temporary file. It stops at
+    `misp.attachment.maxSize` (50 MiB), deletes the file and skips the attribute.
+- **TH4-016** (medium):
+  - Active responses accepted only agent IDs of 3 to 8 digits. They also accept the UUIDs that
+    identify agents from Wazuh 5.0, in any case; `protectedAgents` matches them in any case too.
+  - `wazuh-integratord` passes `<api_key>` to the integration script on its command line,
+    readable by any local user on the manager. `custom-alrasedah-soar.py` reads the key from
+    `alrasedah-soar.json`, finds the hook URL whether the key argument is there, empty or
+    missing, and warns when the key comes from the command line. `wazuh/README.md` shows the
+    new setup.
+
+### Not changed
+
+- The CSP keeps `'unsafe-eval'` and `'unsafe-inline'` styles: AngularJS 1.x and the Ace editor
+  need them. Removing them means `ng-csp` mode and checking every view.
+- The attachment ZIP password stays `malware` (`datastore.attachment.password`). It only keeps
+  antivirus software from deleting samples; it is not a secret.
+
+### How it was verified
+
+- `HttpFiltersTest` (new, 6 tests), on Play's own configuration loading: both filters enabled;
+  CSP, frame, nosniff and referrer headers on a page; a stricter header an action sets is kept;
+  POST and DELETE with the session cookie and no token refused; the token the first page sets
+  accepted, a forged one refused; API key requests and GETs not checked.
+- `AvatarImageTest` (new, 4 tests) and `UserCtrlTest`: types from magic bytes, an SVG uploaded as
+  `image/png` refused, a JPEG uploaded as `image/svg+xml` stored as JPEG, over 1 MiB refused before
+  decoding, bad Base64 a 400; the avatar served as `image/png` with the sandbox policy.
+- `AttachmentCtrlTest`: the ZIP entry is AES with a 256-bit key and opens with the password.
+  `AdminCtrlLogLevelTest` (new): OFF, ALL, unknown levels and the security logger refused with
+  nothing changed or logged; ROOT and a package changed and recorded at WARN with the user; a
+  user without `managePlatform` gets 403. `MispAttachmentLimitTest` (new): with a 16-byte limit,
+  a 17-byte attachment is refused with the limit named, a 16-byte one imported.
+- `ActiveResponseInputTest` and `ActiveResponseGuardTest`: agent IDs and UUIDs, a protected UUID
+  in another case. `wazuh/integration/test_custom_alrasedah_soar.py` (new, 5 tests, local HTTP
+  server): key from the settings file with the key argument empty or missing, settings file over
+  command line, command line key with a warning that does not print it, no key or no URL refused.
+- Full suites, all passing: thehiveCore 258 (16 pending, as before), Wazuh connector 26, Cortex
+  connector 20, MISP connector 8, client-common 13.
+- On a server built from this branch (`sbt thehive/stage`, Java 11, `wazuh/mock/test.conf`, mock
+  Wazuh API): `seed.sh` signs in with the token and the integration creates four alerts with the
+  API key; the first page sets the token cookie and the security headers; the session cookie is
+  `HttpOnly; SameSite=Strict`; a cookie POST without the token gets 403, an API key POST 201. In
+  Chromium, signed in through the form: the alert list, a new case created from the form (its
+  Markdown rendered, a `python` block highlighted, the link with `noopener`, an `onerror` payload
+  shown as text), the Wazuh page with its agents from the mock, a PNG avatar accepted and an SVG
+  refused; no CSP violation or script error. An active response through the session ran on agent
+  003; with arguments it was refused; a UUID agent ID reached Wazuh.
+
 ## TheHive 4 audit, Phase 2: high findings in the fork (2026-12-21, unreleased)
 
 Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phase 1 fixes).

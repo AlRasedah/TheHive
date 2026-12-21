@@ -5,6 +5,7 @@ import akka.actor.typed.{ActorRef, Scheduler}
 import akka.util.Timeout
 import ch.qos.logback.classic.{Level, LoggerContext}
 import org.slf4j.LoggerFactory
+import org.thp.scalligraph.BadRequestError
 import org.thp.scalligraph.controllers.Entrypoint
 import org.thp.scalligraph.models._
 import org.thp.thehive.models.Permissions
@@ -43,21 +44,24 @@ class AdminCtrl @Inject() (
 
   def setLogLevel(packageName: String, levelName: String): Action[AnyContent] =
     entrypoint("Update log level")
-      .authPermitted(Permissions.managePlatform) { _ =>
-        val level = levelName match {
-          case "ALL"   => Level.ALL
-          case "DEBUG" => Level.DEBUG
-          case "INFO"  => Level.INFO
-          case "WARN"  => Level.WARN
-          case "ERROR" => Level.ERROR
-          case "OFF"   => Level.OFF
-          case "TRACE" => Level.TRACE
-          case _       => Level.INFO
+      .authPermitted(Permissions.managePlatform) { request =>
+        // TH4-011: no OFF (hides what follows), an unknown level is refused rather than read as INFO,
+        // the security log cannot be changed, and every change is written to it.
+        val allowed = Map("TRACE" -> Level.TRACE, "DEBUG" -> Level.DEBUG, "INFO" -> Level.INFO, "WARN" -> Level.WARN, "ERROR" -> Level.ERROR)
+        val name    = packageName.trim
+        allowed.get(levelName.toUpperCase) match {
+          case None => Failure(BadRequestError(s"Log level $levelName is not one of ${allowed.keys.toSeq.sorted.mkString(", ")}"))
+          case Some(_) if AdminCtrl.isSecurityLogger(name) =>
+            Failure(BadRequestError(s"The level of ${AdminCtrl.securityLoggerName} cannot be changed"))
+          case Some(_) if name.isEmpty => Failure(BadRequestError("A logger name is required"))
+          case Some(level) =>
+            val loggerContext = LoggerFactory.getILoggerFactory.asInstanceOf[LoggerContext]
+            val target        = loggerContext.getLogger(name)
+            val previous      = Option(target.getLevel).fold("inherited")(_.toString)
+            target.setLevel(level)
+            AdminCtrl.securityLog(loggerContext).warn(s"${request.userId} set the log level of $name to $level (was $previous)")
+            Success(Results.NoContent)
         }
-        val loggerContext = LoggerFactory.getILoggerFactory.asInstanceOf[LoggerContext]
-        val logger        = loggerContext.getLogger(packageName)
-        logger.setLevel(level)
-        Success(Results.NoContent)
       }
 
   def triggerGlobalCheck(name: String): Action[AnyContent] =
@@ -237,4 +241,18 @@ class AdminCtrl @Inject() (
         }
         Success(Results.Ok(Json.toJson(output)))
       }
+}
+
+object AdminCtrl {
+
+  /** TH4-011: where log level changes are recorded. Its level is fixed, so changing a parent logger hides nothing. */
+  val securityLoggerName = "org.thp.thehive.security"
+
+  def isSecurityLogger(name: String): Boolean = name == securityLoggerName || name.startsWith(securityLoggerName + ".")
+
+  def securityLog(loggerContext: LoggerContext): ch.qos.logback.classic.Logger = {
+    val log = loggerContext.getLogger(securityLoggerName)
+    log.setLevel(Level.INFO)
+    log
+  }
 }

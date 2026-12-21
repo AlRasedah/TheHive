@@ -122,6 +122,10 @@ object ActiveResponseInput {
   /** Any other parameter value. */
   val valuePattern: String = "^[A-Za-z0-9_.:/=@+,%][A-Za-z0-9_.:/=@+,%-]{0,255}$"
   val maxArguments: Int    = 16
+  /** TH4-016: Wazuh 4 agent IDs (001, 1234) and the UUIDs that identify agents from Wazuh 5.0. */
+  val agentIdPattern: String = "^([0-9]{3,8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+
+  def validAgentId(agentId: String): Boolean = agentId.matches(agentIdPattern)
 
   def validCommand(command: String): Boolean     = command.matches(commandPattern) && !command.contains("..")
   def validParameter(parameter: String): Boolean = parameter.matches(parameterPattern)

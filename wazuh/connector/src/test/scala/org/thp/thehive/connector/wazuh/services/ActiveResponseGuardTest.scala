@@ -30,6 +30,9 @@ class ActiveResponseGuardTest extends Specification {
       guard()().checkAgents(Seq("001", "000"), allAgents = false) must beFailedTry
       guard("protectedAgents" -> Seq("042"))().checkAgents(Seq("042"), allAgents = false) must beFailedTry
       guard("protectedAgents" -> Seq("042"))().checkAgents(Seq("043"), allAgents = false) must beSuccessfulTry
+      // TH4-016: a protected agent UUID matches whatever its case in the configuration
+      guard("protectedAgents" -> Seq("0F8FAD5B-D9CB-469F-A165-70867728950E"))()
+        .checkAgents(Seq("0f8fad5b-d9cb-469f-a165-70867728950e"), allAgents = false) must beFailedTry
     }
 
     "never block loopback, link-local, multicast or broadcast addresses" in {

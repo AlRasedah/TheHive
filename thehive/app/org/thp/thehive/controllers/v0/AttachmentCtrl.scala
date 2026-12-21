@@ -3,7 +3,7 @@ package org.thp.thehive.controllers.v0
 import akka.stream.scaladsl.FileIO
 import net.lingala.zip4j.ZipFile
 import net.lingala.zip4j.model.ZipParameters
-import net.lingala.zip4j.model.enums.{CompressionLevel, EncryptionMethod}
+import net.lingala.zip4j.model.enums.{AesKeyStrength, CompressionLevel, EncryptionMethod}
 import org.thp.scalligraph.controllers.Entrypoint
 import org.thp.scalligraph.models.Database
 import org.thp.scalligraph.services.config.{ApplicationConfig, ConfigItem}
@@ -24,6 +24,7 @@ import scala.util.{Failure, Try}
 class AttachmentCtrl @Inject() (
     entrypoint: Entrypoint,
     appConfig: ApplicationConfig,
+    configuration: play.api.Configuration,
     attachmentSrv: AttachmentSrv,
     organisationSrv: OrganisationSrv,
     db: Database,
@@ -32,6 +33,15 @@ class AttachmentCtrl @Inject() (
   val forbiddenChar: Seq[Char] = Seq('/', '\n', '\r', '\t', '\u0000', '\f', '`', '?', '*', '\\', '<', '>', '|', '\"', ':', ';')
 
   val passwordConfig: ConfigItem[String, String] = appConfig.item[String]("datastore.attachment.password", "Password used to protect attachment ZIP")
+
+  /** TH4-011: AES-256 by default; "zipcrypto" (broken, but opened by every unzip tool) only when configured. */
+  val zipEncryption: EncryptionMethod =
+    configuration.getOptional[String]("datastore.attachment.zipEncryption").map(_.toLowerCase) match {
+      case None | Some("aes") | Some("aes256") => EncryptionMethod.AES
+      case Some("zipcrypto")                   => EncryptionMethod.ZIP_STANDARD
+      case Some(other) =>
+        throw new IllegalArgumentException(s"datastore.attachment.zipEncryption: $other is neither aes256 nor zipcrypto")
+    }
 
   def download(id: String, name: Option[String]): Action[AnyContent] =
     entrypoint("download attachment")
@@ -76,7 +86,8 @@ class AttachmentCtrl @Inject() (
               val zipParams = new ZipParameters
               zipParams.setCompressionLevel(CompressionLevel.FASTEST)
               zipParams.setEncryptFiles(true)
-              zipParams.setEncryptionMethod(EncryptionMethod.ZIP_STANDARD)
+              zipParams.setEncryptionMethod(zipEncryption)
+              if (zipEncryption == EncryptionMethod.AES) zipParams.setAesKeyStrength(AesKeyStrength.KEY_STRENGTH_256)
               zipParams.setFileNameInZip(filename)
               //      zipParams.setSourceExternalStream(true)
               val is = attachmentSrv.stream(attachment)

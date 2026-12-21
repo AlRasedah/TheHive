@@ -152,6 +152,29 @@ class UserCtrlTest extends PlaySpecification with TestAppBuilder {
       status(result) must beEqualTo(204).updateMessage(s => s"$s\n${contentAsString(result)}")
     }
 
+    "store an avatar as the image type its bytes show, and serve it as such (TH4-010)" in testApp { app =>
+      import java.util.Base64
+      val png = Base64.getEncoder.encodeToString(Array(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13).map(_.toByte))
+      def setAvatar(avatar: String) =
+        app[UserCtrl].update("certuser@thehive.local")(
+          FakeRequest("POST", "/api/v1/user/certuser@thehive.local")
+            .withJsonBody(Json.obj("avatar" -> avatar))
+            .withHeaders("user" -> "certuser@thehive.local")
+        )
+      status(setAvatar(png)) must beEqualTo(204)
+      val get = app[UserCtrl].avatar("certuser@thehive.local")(
+        FakeRequest("GET", "/api/v1/user/certuser@thehive.local/avatar").withHeaders("user" -> "certuser@thehive.local")
+      )
+      status(get) must beEqualTo(200)
+      contentType(get) must beSome("image/png")
+      header("Content-Security-Policy", get) must beSome("default-src 'none'; sandbox")
+
+      val svg = Base64.getEncoder.encodeToString("""<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>""".getBytes)
+      status(setAvatar(svg)) must beEqualTo(400)
+      status(setAvatar("not base64 !")) must beEqualTo(400)
+      status(setAvatar(png + "A" * (2 * 1024 * 1024))) must beEqualTo(400)
+    }
+
     "set password" in testApp { app =>
       val requestSetPassword = FakeRequest("POST", s"/user/certuser@thehive.local/password/set")
         .withJsonBody(Json.obj("password" -> "mySecretPassword"))

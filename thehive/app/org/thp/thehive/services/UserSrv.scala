@@ -143,7 +143,7 @@ class UserSrv @Inject() (
     }
 
   def setAvatar(user: User with Entity, avatar: FFile)(implicit graph: Graph, authContext: AuthContext): Try[String] =
-    attachmentSrv.create(avatar).flatMap(setAvatar(user, _))
+    AvatarImage.check(avatar).flatMap(attachmentSrv.create).flatMap(setAvatar(user, _)) // TH4-010
 
   def setAvatar(user: User with Entity, avatar: Attachment with Entity)(implicit graph: Graph, authContext: AuthContext): Try[String] = {
     unsetAvatar(user)
