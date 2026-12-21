@@ -73,7 +73,9 @@ module.exports = function(grunt) {
             },
             local_dependencies: {
                 files: {
-                    'app/index.html': ['<%= yeoman.app %>/scripts/**/*.js'],
+                    // TH4-013: highlight.js 10 is ES2015, which ng-annotate cannot parse: it has
+                    // its own build block in index.html, outside scripts.js.
+                    'app/index.html': ['<%= yeoman.app %>/scripts/**/*.js', '!<%= yeoman.app %>/scripts/utils/highlight.min.js'],
                 }
             }
         },
@@ -341,7 +343,7 @@ module.exports = function(grunt) {
                 files: [{
                     expand: true,
                     cwd: '.tmp/concat/scripts',
-                    src: '*.js',
+                    src: ['*.js', '!highlight.js'],
                     dest: '.tmp/concat/scripts'
                 }]
             }

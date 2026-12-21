@@ -28,6 +28,11 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   the identity provider sends no profile or organisation, `user.autoCreateDefaults` applies
   (profile `read-only`, no organisation, so no user is created). Before, such users got
   `user.defaults` (the admin profile in the admin organisation).
+- **Frontend libraries are newer** (TH4-013). Run `bower install` again after pulling, before
+  `grunt build`. jQuery UI now comes from the npm registry
+  (`registry.npmjs.org/jquery-ui/-/jquery-ui-1.13.3.tgz`), as bower's registry stops at
+  1.12.1, so the build host needs to reach registry.npmjs.org. highlight.js is a separate
+  file in the build (`scripts/highlight.*.js`).
 - **API keys and TOTP secrets created from now on use SecureRandom** (TH4-004). Keys and
   secrets created before stay valid; renew API keys and re-enrol MFA to replace them.
 
@@ -73,8 +78,25 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   `javascript:`/`data:` URLs dropped, formatting kept), and links get
   `rel="nofollow noopener noreferrer"`.
 
+- **TH4-013** (high): the frontend shipped libraries with known flaws. `bower.json` now takes
+  Angular 1.8.3 (all `angular-*` modules, from 1.7.8), jQuery 3.7+ (3.8.0 installed, from
+  3.4.1: CVE-2020-11022/11023), underscore 1.13.6+ (1.13.8 installed: CVE-2021-23358),
+  moment 2.29.4+ (2.31.0 installed: CVE-2022-24785, CVE-2022-31129) and jQuery UI 1.13.3
+  (CVE-2021-41182/41183/41184, CVE-2022-31160). The vendored highlight.js
+  (`app/scripts/utils/highlight.min.js`) is 10.7.3, from 9.15.6 (ReDoS, CVE-2020-26237
+  prototype pollution); as it is ES2015, it has its own usemin block and is left out of
+  the injector and ngAnnotate in `Gruntfile.js`. Code blocks in Markdown use the
+  highlight.js 10.7 call form, and a fence with an unknown language falls back to
+  auto-detection rather than throwing. A bower `overrides` entry gives jQuery UI's main file,
+  so wiredep keeps it in `index.html` and `test/karma.conf.js`. lodash 4.17.15 is only a
+  build-time dependency (npm, grunt) and is not loaded by the browser.
+
 ### Not changed
 
+- TH4-013, left for a decision:
+  - Bootstrap stays 3.4.1, the last 3.x release; CVE-2024-6484 (carousel XSS, a component
+    the UI does not use) has no 3.x fix. Leaving it means moving the UI to Bootstrap 4 or 5.
+  - Angular 1.8.3 is the last AngularJS release and gets no more fixes upstream.
 - TH4-007, two parts left for a decision:
   - API keys and TOTP secrets are still stored as they are in the database. Hashing API
     keys ends `GET /api/v1/user/{id}/key` (show the key again) and needs a migration;
@@ -102,6 +124,13 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   output, no dialog, links carry `noopener noreferrer`, tables, bold and code still render.
   Without the `$sanitize` layer marked's own escaping also stopped these payloads; the new
   layer covers the bypasses reported for that option.
+- TH4-013: `bower install` and `grunt build` succeed. The built UI (`dist/`), loaded in
+  Chromium with a stub API, reaches the sign-in page with no script error or warning and
+  reports Angular 1.8.3, jQuery 3.8.0, jQuery UI 1.13.3, underscore 1.13.8, moment 2.31.0
+  and highlight.js. Through the app's own `marked` service, a `python` fence is highlighted
+  and an unknown language falls back to auto-detection; `$sanitize` strips an `onerror` and
+  a `javascript:` link. `markdown-sanitize.js` passes again on the new Angular sanitize.
+  The repository has no karma specs to run.
 - `client-common` `OutboundPolicyTest` (new, 9 tests, fake DNS): private networks allowed;
   link-local, metadata (IPv4, IPv6, IPv4-mapped, Alibaba), unspecified addresses refused by
   IP and by name; loopback refused unless allowed, also when one of several resolved
