@@ -1,8 +1,11 @@
 package org.thp.thehive.connector.wazuh.services
 
 import org.thp.client.ProxyWSConfig
+import org.thp.scalligraph.BadRequestError
 import play.api.libs.json._
 import play.api.libs.ws.ahc.AhcWSClientConfig
+
+import scala.util.{Failure, Success, Try}
 
 /**
   * Connection to one Wazuh server (manager) API.
@@ -88,6 +91,8 @@ object WazuhServerConfig {
   * @param description help text shown in the UI
   * @param platforms   agent platforms the command applies to (empty means all)
   * @param arguments   extra arguments always sent to the script
+  * @param allowedArguments patterns (whole-argument regular expressions) of the arguments an analyst may add;
+  *                    empty means none (TH4-015)
   */
 case class ActiveResponseCommand(
     name: String,
@@ -96,8 +101,74 @@ case class ActiveResponseCommand(
     parameter: Option[String],
     description: Option[String],
     platforms: Seq[String],
-    arguments: Seq[String]
+    arguments: Seq[String],
+    allowedArguments: Seq[String] = Nil
 )
+
+/**
+  * TH4-015: what may reach the Wazuh API, and through it the active response script on the agent.
+  * Wazuh hands the command name, the arguments and the alert to the script; scripts that build a shell
+  * line or an option list from them must not get a path, a shell character or a leading dash.
+  */
+object ActiveResponseInput {
+  /** A script name (with "!") or an ossec.conf command: no path, no "..", no leading dot or dash. */
+  val commandPattern: String = "^!?[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+  /** The alert field the script reads, like srcip or dstuser. */
+  val parameterPattern: String = "^[A-Za-z][A-Za-z0-9_.]{0,63}$"
+  /** One argument: no whitespace, no quote and no shell character. */
+  val argumentPattern: String = "^[A-Za-z0-9_.:/=@+,%-]{1,256}$"
+  /** An account name: a domain and backslash, user@domain, machine$ and spaces are allowed, a leading dash or space is not. */
+  val userPattern: String = """^[A-Za-z0-9._@$\\][A-Za-z0-9._@$\\ -]{0,127}$"""
+  /** Any other parameter value. */
+  val valuePattern: String = "^[A-Za-z0-9_.:/=@+,%][A-Za-z0-9_.:/=@+,%-]{0,255}$"
+  val maxArguments: Int    = 16
+
+  def validCommand(command: String): Boolean     = command.matches(commandPattern) && !command.contains("..")
+  def validParameter(parameter: String): Boolean = parameter.matches(parameterPattern)
+  def validArgument(argument: String): Boolean   = argument.matches(argumentPattern)
+
+  /** A catalog command, or, when allowed, a custom one with a valid name. */
+  def findCommand(catalog: Seq[ActiveResponseCommand], allowCustomCommand: Boolean, name: String): Try[ActiveResponseCommand] =
+    catalog.find(_.name == name) match {
+      case Some(c)                                           => Success(c)
+      case None if allowCustomCommand && validCommand(name) => Success(ActiveResponseCommand(name, name, name, None, None, Nil, Nil))
+      case None if allowCustomCommand =>
+        Failure(BadRequestError(s"$name is not a script name (letters, digits, . _ -, optional leading !)"))
+      case None => Failure(BadRequestError(s"Active response command $name is not in the catalog"))
+    }
+
+  /** The value the script reads: an IP address, an account name or a plain token, never an option. */
+  def checkValue(command: ActiveResponseCommand, value: Option[String]): Try[Option[(String, String)]] =
+    command.parameter match {
+      case None => Success(None)
+      case Some(parameter) =>
+        value match {
+          case None => Failure(BadRequestError(s"Command ${command.name} needs a value for $parameter"))
+          case Some(v) if parameter.endsWith("ip") && !WazuhAlertMapper.isIp(v) =>
+            Failure(BadRequestError(s"$v is not a valid IP address"))
+          case Some(v) if parameter.endsWith("user") && !v.matches(userPattern) =>
+            Failure(BadRequestError(s"$v is not a valid user name"))
+          case Some(v) if !parameter.endsWith("ip") && !parameter.endsWith("user") && !v.matches(valuePattern) =>
+            Failure(BadRequestError(s"The value for $parameter may not start with a dash or hold whitespace, quotes or shell characters"))
+          case Some(v) => Success(Some(parameter -> v))
+        }
+    }
+
+  /** Arguments from the request are sent only if the catalog entry allows each of them. */
+  def checkArguments(command: ActiveResponseCommand, arguments: Seq[String]): Try[Seq[String]] =
+    if (arguments.isEmpty) Success(Nil)
+    else if (command.allowedArguments.isEmpty)
+      Failure(BadRequestError(s"Command ${command.name} takes no arguments from the request"))
+    else if (arguments.size > maxArguments)
+      Failure(BadRequestError(s"At most $maxArguments arguments are allowed"))
+    else {
+      val patterns = command.allowedArguments.map(_.r.pattern)
+      arguments.find(a => !validArgument(a) || !patterns.exists(_.matcher(a).matches())) match {
+        case Some(a) => Failure(BadRequestError(s"Argument $a is not allowed for command ${command.name}"))
+        case None    => Success(arguments)
+      }
+    }
+}
 
 object ActiveResponseCommand {
   implicit val reads: Reads[ActiveResponseCommand] = Reads[ActiveResponseCommand] { json =>
@@ -109,14 +180,31 @@ object ActiveResponseCommand {
       description <- (json \ "description").validateOpt[String]
       platforms   <- (json \ "platforms").validateOpt[Seq[String]]
       arguments   <- (json \ "arguments").validateOpt[Seq[String]]
+      allowed     <- (json \ "allowedArguments").validateOpt[Seq[String]]
+      commandLine = command.getOrElse(s"!$name")
+      checked <- {
+        val parameterName = parameter.filterNot(p => p.isEmpty || p == "none")
+        if (!ActiveResponseInput.validCommand(commandLine))
+          JsError(s"Active response $name: command $commandLine is not a script name (letters, digits, . _ -, optional leading !)")
+        else if (parameterName.exists(p => !ActiveResponseInput.validParameter(p)))
+          JsError(s"Active response $name: parameter ${parameterName.getOrElse("")} is not an alert field name")
+        else if (arguments.getOrElse(Nil).exists(a => !ActiveResponseInput.validArgument(a)))
+          JsError(s"Active response $name: arguments may not hold whitespace, quotes or shell characters")
+        else
+          allowed.getOrElse(Nil).find(p => Try(p.r).isFailure) match {
+            case Some(p) => JsError(s"Active response $name: allowedArguments pattern $p is not a regular expression")
+            case None    => JsSuccess(parameterName)
+          }
+      }
     } yield ActiveResponseCommand(
       name,
       label.getOrElse(name),
-      command.getOrElse(s"!$name"),
-      parameter.filterNot(p => p.isEmpty || p == "none"),
+      commandLine,
+      checked,
       description,
       platforms.getOrElse(Nil),
-      arguments.getOrElse(Nil)
+      arguments.getOrElse(Nil),
+      allowed.getOrElse(Nil)
     )
   }
   implicit val writes: OWrites[ActiveResponseCommand] = Json.writes[ActiveResponseCommand]

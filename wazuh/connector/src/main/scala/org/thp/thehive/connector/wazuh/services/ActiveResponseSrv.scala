@@ -103,28 +103,9 @@ class ActiveResponseSrv @Inject() (
   val responseTaskGroup   = "wazuh"
 
   private val agentIdPattern = "^[0-9]{3,8}$"
-  private val userPattern    = """^[A-Za-z0-9._@$\\ -]{1,128}$"""
-
-  private def checkValue(command: ActiveResponseCommand, value: Option[String]): Try[Option[(String, String)]] =
-    command.parameter match {
-      case None => Success(None)
-      case Some(parameter) =>
-        value match {
-          case None => Failure(BadRequestError(s"Command ${command.name} needs a value for $parameter"))
-          case Some(v) if parameter.endsWith("ip") && !WazuhAlertMapper.isIp(v) =>
-            Failure(BadRequestError(s"$v is not a valid IP address"))
-          case Some(v) if parameter.endsWith("user") && !v.matches(userPattern) =>
-            Failure(BadRequestError(s"$v is not a valid user name"))
-          case Some(v) => Success(Some(parameter -> v))
-        }
-    }
 
   private def findCommand(name: String): Try[ActiveResponseCommand] =
-    connector.commands.find(_.name == name) match {
-      case Some(c)                                               => Success(c)
-      case None if connector.allowCustomCommand && name.nonEmpty => Success(ActiveResponseCommand(name, name, name, None, None, Nil, Nil))
-      case None                                                  => Failure(BadRequestError(s"Active response command $name is not in the catalog"))
-    }
+    ActiveResponseInput.findCommand(connector.commands, connector.allowCustomCommand, name)
 
   def resolveContext(contextType: String, contextId: String)(implicit graph: Graph, authContext: AuthContext): Try[Product with Entity] =
     contextType match {
@@ -146,7 +127,8 @@ class ActiveResponseSrv @Inject() (
       client <-
         request.server.fold(connector.defaultClient(authContext.organisation.toString))(connector.client(_, authContext.organisation.toString))
       command <- findCommand(request.command)
-      value   <- checkValue(command, request.value)
+      value   <- ActiveResponseInput.checkValue(command, request.value)
+      extra   <- ActiveResponseInput.checkArguments(command, request.arguments)
       _ <-
         if (request.allAgents && request.agents.nonEmpty) Failure(BadRequestError("Give agents or allAgents, not both"))
         else if (!request.allAgents && request.agents.isEmpty) Failure(BadRequestError("At least one agent must be selected"))
@@ -156,13 +138,13 @@ class ActiveResponseSrv @Inject() (
       // TH4-014: agent count, protected agents, addresses and accounts, rate; last, so that only
       // a response that passed every other check is counted.
       _ <- guard.check(authContext.organisation.toString, request.agents, request.allAgents, command.parameter, request.value)
-    } yield (client, command, value, context)
+    } yield (client, command, value, extra, context)
 
     Future.fromTry(prepared).flatMap {
-      case (client, command, value, context) =>
+      case (client, command, value, extra, context) =>
         val alertData = value.fold(Json.obj())(v => Json.obj(v._1 -> v._2))
         val alert     = Json.obj("data" -> alertData)
-        val arguments = command.arguments ++ request.arguments
+        val arguments = command.arguments ++ extra
         client
           .runActiveResponse(request.agents, command.command, arguments, alert)
           .map(result =>

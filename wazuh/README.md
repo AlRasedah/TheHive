@@ -83,6 +83,23 @@ A command without `!` must be declared in the manager `ossec.conf` (`<command>` 
 analyst is validated (IP address or account name) and sent as `alert.data.<parameter>`, which is where the
 default Wazuh scripts read it.
 
+What reaches the script is checked first (TH4-015):
+
+- `command` (in the catalog and for a custom command) is a script name: letters, digits, `.`, `_`, `-`
+  and an optional leading `!`. No path, no `..`, no leading dot or dash. A catalog entry that breaks a rule
+  is refused when the configuration is read or set.
+- The value is an IP address for a parameter ending in `ip`, an account name for one ending in `user`
+  (`CORP\jdoe`, `jdoe@corp`, `WS01$` and spaces are fine) and a plain token otherwise. None may start with
+  a dash, so a script never reads it as an option.
+- Arguments sent with the request (`arguments` in `POST /api/connector/wazuh/active-response`) are
+  refused unless the catalog entry lists the patterns they must match in `allowedArguments` (whole-argument
+  regular expressions). Even then, an argument holds no whitespace, quote or shell character, and at most
+  16 are sent. The UI sends none; the default catalog allows none.
+
+```hocon
+{ name = "quarantine", command = "!quarantine", parameter = "hash", allowedArguments = ["--ttl=[0-9]{1,5}"] }
+```
+
 Responses run from the SOAR are one-shot `add` actions: Wazuh's API does not send the `delete` that lifts a
 block. To make blocks expire, use the timeout of the `<active-response>` block on the manager, or run the
 opposite action on the agent.

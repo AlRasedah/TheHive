@@ -28,6 +28,11 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   the identity provider sends no profile or organisation, `user.autoCreateDefaults` applies
   (profile `read-only`, no organisation, so no user is created). Before, such users got
   `user.defaults` (the admin profile in the admin organisation).
+- **Active response requests are checked more strictly** (TH4-015). Arguments sent with a
+  request are refused unless the catalog entry lists the patterns they must match in the new
+  `allowedArguments` setting (the UI sends none). Command names, catalog or custom, must be
+  script names; a catalog entry with a path, a shell character or a bad pattern is refused
+  when the configuration is read or set. A value never starts with a dash.
 - **Frontend libraries are newer** (TH4-013). Run `bower install` again after pulling, before
   `grunt build`. jQuery UI now comes from the npm registry
   (`registry.npmjs.org/jquery-ui/-/jquery-ui-1.13.3.tgz`), as bower's registry stops at
@@ -91,6 +96,15 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   so wiredep keeps it in `index.html` and `test/karma.conf.js`. lodash 4.17.15 is only a
   build-time dependency (npm, grunt) and is not loaded by the browser.
 
+- **TH4-015** (high): `ActiveResponseSrv.run` appended the analyst's free-form `arguments` to
+  the catalog's and sent them to the agent script; with `allowCustomCommand` any command name
+  was sent, a path included; an account name could start with a dash (an option to
+  `disable-account`) and a parameter that is neither an IP nor an account was not checked.
+  `ActiveResponseInput` (in `WazuhConfig.scala`) now checks the command name, the parameter
+  name, the value and each argument, and `ActiveResponseCommand.allowedArguments` lists what an
+  analyst may add per command (none by default). The catalog's own arguments are checked when
+  the configuration is read. The rules are in `wazuh/README.md` ("Active response catalog").
+
 ### Not changed
 
 - TH4-013, left for a decision:
@@ -124,6 +138,13 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   output, no dialog, links carry `noopener noreferrer`, tables, bold and code still render.
   Without the `$sanitize` layer marked's own escaping also stopped these payloads; the new
   layer covers the bypasses reported for that option.
+- `ActiveResponseInputTest` (new, 6 tests): arguments refused without `allowedArguments`,
+  accepted when every one matches, refused past 16; a `.*` pattern still lets no `$()`,
+  backquote, `;`, `|`, `&`, space, newline, quote or `>` through; custom commands with a path,
+  `..`, a leading dot or dash refused; account names and other values starting with a dash or
+  holding shell characters refused, `CORP\jdoe`, `WS01$` and `John Doe` accepted; bad catalog
+  entries refused; the default catalog still reads, allows no arguments, and
+  `allowCustomCommand` is off. Wazuh connector suite: 25 passed.
 - TH4-013: `bower install` and `grunt build` succeed. The built UI (`dist/`), loaded in
   Chromium with a stub API, reaches the sign-in page with no script error or warning and
   reports Angular 1.8.3, jQuery 3.8.0, jQuery UI 1.13.3, underscore 1.13.8, moment 2.31.0
