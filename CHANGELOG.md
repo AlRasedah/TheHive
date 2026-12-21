@@ -1,5 +1,59 @@
 # Change Log
 
+## TheHive 4 audit, Phase 2: high findings in the fork (2026-12-21, unreleased)
+
+Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phase 1 fixes).
+
+### Read this before upgrading
+
+- **Outgoing requests are checked** (TH4-005). Webhooks, Mattermost, Cortex, MISP and Wazuh
+  clients refuse link-local addresses (169.254.0.0/16 with the cloud metadata service,
+  fe80::/10), the unspecified address, multicast and broadcast, and loopback unless
+  `thehive.outbound.allowLoopback = true`. Private networks stay reachable. Redirects are
+  not followed, and `ssl.loose.acceptAnyCertificate` / `disableHostnameVerification` are
+  ignored, unless application.conf sets `thehive.outbound.followRedirects` or
+  `thehive.outbound.allowInsecureTls`. `thehive.outbound.deniedCidrs` refuses more blocks
+  and `thehive.outbound.allowedHosts`, when set, is the only list of hosts allowed. A Cortex
+  or MISP server on `localhost` needs `allowLoopback`.
+- **`/api/status` and `/api/v1/status` say less to callers who are not signed in**
+  (TH4-006): only the sign-in settings (`authType`, `capabilities`, `ssoAutoLogin`,
+  `pollingDuration`, `freeTagDefaultColour`). Versions, connectors, schema status and the
+  attachment ZIP password are for signed-in users, the Akka cluster state for platform
+  administrators. The frontend reads the status again after sign-in.
+- **API keys and TOTP secrets created from now on use SecureRandom** (TH4-004). Keys and
+  secrets created before stay valid; renew API keys and re-enrol MFA to replace them.
+
+### Fixed
+
+- **TH4-004** (high): API keys (`LocalKeyAuthSrv`), TOTP secrets (`TOTPAuthSrv`) and stream
+  IDs (`StreamSrv`) came from `scala.util.Random`, whose 48-bit state a few outputs give
+  away. They now come from `SecureRandom` (`SecureRandomBytes`).
+- **TH4-005** (high): `ProxyWS`, the HTTP client of every webhook and connector, connected
+  to any address, followed redirects and let configuration turn off certificate checks.
+  `OutboundPolicy` (client-common, read from application.conf only) checks each URL and
+  every address its host resolves to; `ProxyWS.harden` drops redirects and the loose TLS
+  settings unless allowed. The offline migration tool keeps a permissive policy for the
+  Elasticsearch URL its operator gives. The address-block helper `Cidr` moved to
+  client-common and the Wazuh guardrails (TH4-014) use it. Not covered: a DNS server that
+  answers differently when the HTTP client resolves again (use `allowedHosts`).
+- **TH4-006** (high): the status endpoints gave anyone the attachment ZIP password
+  (`datastore.attachment.password`), versions, connectors, schema status and the Akka
+  cluster addresses. `StatusAccess` serves the public part to callers who are not signed in.
+  The SOAR's Phase 0 proxy stub stays in place until the stack builds TheHive from this fork.
+
+### How it was verified
+
+- `client-common` `OutboundPolicyTest` (new, 9 tests, fake DNS): private networks allowed;
+  link-local, metadata (IPv4, IPv6, IPv4-mapped, Alibaba), unspecified addresses refused by
+  IP and by name; loopback refused unless allowed, also when one of several resolved
+  addresses is loopback; only http and https; denied blocks, unknown hosts, allowedHosts;
+  bad configuration refused; redirects and loose TLS dropped unless allowed.
+- `StatusCtrlTest`: a caller who is not signed in gets only the sign-in settings and not the
+  ZIP password; `/api/v1/status` gives the cluster state to admin@thehive.local only.
+- Full suites, all passing: thehiveCore 229, Cortex connector 20, MISP connector 5,
+  client-common 12, Wazuh connector 19. The Cortex and MISP tests run their clients
+  through the new policy.
+
 ## TheHive 4 audit, Phase 1: critical fixes in the fork (2026-12-21, unreleased)
 
 Branch `claude/th4-phase1-*`, off `claude/ecstatic-dirac-qhx4xs`. Fixes for the critical

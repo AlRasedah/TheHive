@@ -1,52 +1,13 @@
 package org.thp.thehive.connector.wazuh.services
 
+import org.thp.client.Cidr
 import org.thp.scalligraph.{AuthorizationError, BadRequestError}
 import play.api.Configuration
 
-import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration._
 import scala.util.{Failure, Success, Try}
-
-/** An address block, such as 10.0.0.0/8 or fe80::/10. */
-case class Cidr(network: Array[Byte], prefix: Int) {
-  def contains(address: InetAddress): Boolean = {
-    val bytes = address.getAddress
-    bytes.length == network.length && {
-      val full = prefix / 8
-      val rest = prefix % 8
-      (0 until full).forall(i => bytes(i) == network(i)) &&
-      (rest == 0 || ((bytes(full) ^ network(full)) & (0xff << (8 - rest)) & 0xff) == 0)
-    }
-  }
-}
-
-object Cidr {
-  private val literal = "^[0-9a-fA-F:.]+$"
-
-  /** An IP literal only: never a host name, so parsing never makes a DNS query. */
-  def address(value: String): Option[InetAddress] = {
-    val v = value.trim
-    if (v.nonEmpty && v.matches(literal) && WazuhAlertMapper.isIp(v)) Try(InetAddress.getByName(v)).toOption else None
-  }
-
-  def parse(value: String): Try[Cidr] = {
-    val (ip, bits) = value.trim.split('/') match {
-      case Array(a)    => (a, None)
-      case Array(a, b) => (a, Try(b.toInt).toOption.orElse(Some(-1)))
-      case _           => ("", None)
-    }
-    address(ip) match {
-      case Some(a) =>
-        val max    = a.getAddress.length * 8
-        val prefix = bits.getOrElse(max)
-        if (prefix < 0 || prefix > max) Failure(new IllegalArgumentException(s"$value is not a valid address block"))
-        else Success(Cidr(a.getAddress, prefix))
-      case None => Failure(new IllegalArgumentException(s"$value is not a valid address block"))
-    }
-  }
-}
 
 /** Settings of the active response guardrails, from application.conf (wazuh.activeResponse.guardrails). */
 case class GuardrailSettings(
