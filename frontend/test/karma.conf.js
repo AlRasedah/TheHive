@@ -74,6 +74,7 @@ module.exports = function(config) {
       'bower_components/qrcode.js/lib/qrcode.js',
       'bower_components/qrcode/lib/qrcode.js',
       'bower_components/angular-qr/src/angular-qr.js',
+      'bower_components/dompurify/dist/purify.js',
       'bower_components/angular-mocks/angular-mocks.js',
       // endbower
       "bower_components/cryptojslib/components/core-min.js",

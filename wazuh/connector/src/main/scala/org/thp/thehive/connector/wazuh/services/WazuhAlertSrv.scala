@@ -63,7 +63,9 @@ class WazuhAlertSrv @Inject() (
     }
   }
 
-  def ingest(raw: JsObject, serverName: Option[String])(implicit graph: Graph, authContext: AuthContext): Try[JsObject] =
+  def ingest(original: JsObject, serverName: Option[String])(implicit graph: Graph, authContext: AuthContext): Try[JsObject] = {
+    // Wazuh 5.0 findings (Wazuh Common Schema) are read as 4.x alerts (TH4 Phase 7)
+    val raw = WcsNormaliser.normalise(original)
     for {
       organisation <- organisationSrv.current.getOrFail("Organisation")
       server       <- serverFor(raw, serverName)
@@ -79,6 +81,7 @@ class WazuhAlertSrv @Inject() (
             Success(Json.obj("status" -> "duplicate", "alertId" -> existing._id.toString))
           )
     } yield result
+  }
 
   private def create(draft: WazuhAlertDraft, organisation: Organisation with Entity, config: WazuhAlertConfig, level: Int)(implicit
       graph: Graph,

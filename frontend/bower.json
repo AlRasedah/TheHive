@@ -55,7 +55,8 @@
     "angular-bootstrap-multiselect": "https://github.com/bentorfs/angular-bootstrap-multiselect.git#^1.1.11",
     "qrcode.js": "qrcode#^1.0.2",
     "angular-qr": "^0.2.0",
-    "jquery-ui": "https://registry.npmjs.org/jquery-ui/-/jquery-ui-1.13.3.tgz"
+    "jquery-ui": "https://registry.npmjs.org/jquery-ui/-/jquery-ui-1.13.3.tgz",
+    "dompurify": "^3.2.4"
   },
   "devDependencies": {
     "angular-mocks": "1.8.3"
@@ -71,6 +72,11 @@
     "jquery-ui": {
       "main": [
         "dist/jquery-ui.js"
+      ]
+    },
+    "dompurify": {
+      "main": [
+        "dist/purify.js"
       ]
     }
   }

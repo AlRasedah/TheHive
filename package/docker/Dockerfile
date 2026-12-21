@@ -4,11 +4,11 @@
 # To package a server already built with `sbt thehive/stage`, use package/docker/Dockerfile.stage.
 #
 # TH4-021: the official image ran OpenJDK 8u342 on Debian 11, both past their end of support.
-# This one builds and runs on Eclipse Temurin 11 on Ubuntu 22.04 (supported to 2027). Java 11 is
+# This one builds and runs on Eclipse Temurin 11 on Ubuntu 24.04 (supported to 2029). Java 11 is
 # the newest the bundled Guice 4.2 runs on (its class generation is refused from Java 17 on).
 
-ARG JDK_IMAGE=eclipse-temurin:11-jdk-jammy
-ARG JRE_IMAGE=eclipse-temurin:11-jre-jammy
+ARG JDK_IMAGE=eclipse-temurin:11-jdk-noble
+ARG JRE_IMAGE=eclipse-temurin:11-jre-noble
 
 FROM node:20-bookworm-slim AS node
 
@@ -29,7 +29,7 @@ RUN ./sbt clean thehive/stage && \
 FROM ${JRE_IMAGE}
 COPY --from=build-env /opt/thehive /opt/thehive
 RUN apt-get update && apt-get upgrade -y && apt-get clean && rm -rf /var/lib/apt/lists/* && \
-  groupadd -g 1000 thehive && useradd --system --uid 1000 --gid 1000 thehive && \
+  (userdel -r ubuntu 2>/dev/null || true) && groupadd -g 1000 thehive && useradd --system --uid 1000 --gid 1000 thehive && \
   mkdir -p /etc/thehive /var/log/thehive && \
   cp /opt/thehive/conf/logback.xml /etc/thehive/logback.xml && \
   chown -R root:root /opt/thehive && \

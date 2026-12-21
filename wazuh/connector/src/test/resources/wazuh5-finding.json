@@ -1,0 +1,25 @@
+{
+  "_index": "wazuh-findings-v5-default",
+  "_id": "Kx2mY5QBq1",
+  "_source": {
+    "@timestamp": "2026-12-21T14:03:12.481Z",
+    "message": "Accepted password for admin from 203.0.113.45 port 51122 ssh2 ```\n# injected",
+    "event": { "id": "f1b2c3d4-0001", "category": ["authentication"], "module": "sshd" },
+    "source": { "ip": "203.0.113.45", "port": 51122 },
+    "user": { "name": "admin" },
+    "process": { "name": "sshd", "command_line": "/usr/sbin/sshd -D", "hash": { "sha256": "AA11BB22CC33DD44EE55FF66AA11BB22CC33DD44EE55FF66AA11BB22CC33DD44" } },
+    "url": { "original": "http://bad.example.net/payload.sh" },
+    "threat": { "technique": { "id": ["T1110"], "subtechnique": { "id": ["T1110.001"] } }, "tactic": { "name": ["Credential Access"] } },
+    "wazuh": {
+      "rule": {
+        "id": "3f6c1b2e-8a4d-4c1e-9b7a-0d2e5f6a7b8c",
+        "title": "Successful SSH login after repeated failures",
+        "level": "high",
+        "tags": ["attack.t1078", "authentication_success"]
+      },
+      "agent": { "id": "8d3c2f10-6b5e-4a7c-9d21-3e4f5a6b7c8d", "name": "web-01", "host": { "ip": ["10.0.0.21"] } },
+      "integration": { "name": "sshd" },
+      "cluster": { "name": "wazuh-prod" }
+    }
+  }
+}
