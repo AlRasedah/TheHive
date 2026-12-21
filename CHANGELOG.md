@@ -20,6 +20,14 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   `pollingDuration`, `freeTagDefaultColour`). Versions, connectors, schema status and the
   attachment ZIP password are for signed-in users, the Akka cluster state for platform
   administrators. The frontend reads the status again after sign-in.
+- **Sign-in is locked after 5 wrong passwords for 15 minutes** (TH4-007), unless
+  `auth.providers.local.maxAttempts` (0 turns it off) or `resetAfter` say otherwise. A locked
+  account gets the same answer as a wrong password. MFA allows 5 wrong codes per user in 5
+  minutes, and a code is accepted once.
+- **Users created on single sign-on are read-only and need an organisation** (TH4-007): when
+  the identity provider sends no profile or organisation, `user.autoCreateDefaults` applies
+  (profile `read-only`, no organisation, so no user is created). Before, such users got
+  `user.defaults` (the admin profile in the admin organisation).
 - **API keys and TOTP secrets created from now on use SecureRandom** (TH4-004). Keys and
   secrets created before stay valid; renew API keys and re-enrol MFA to replace them.
 
@@ -41,8 +49,34 @@ Branch `claude/th4-phase2-*`, on top of the Phase 1 branch (it contains the Phas
   cluster addresses. `StatusAccess` serves the public part to callers who are not signed in.
   The SOAR's Phase 0 proxy stub stays in place until the stack builds TheHive from this fork.
 
+- **TH4-007** (high, in part):
+  - `LocalPasswordAuthProvider` turns the lockout on by default (5 attempts, 15 minutes).
+  - `LocalPasswordAuthSrv` and both authentication controllers refuse a locked account
+    before any password check, with the wrong-password answer (it said "Your account is
+    locked" only after a right password: a password oracle).
+  - `TOTPAuthSrv` limits wrong codes (`TotpGuard`, 5 per user in 5 minutes) and refuses a
+    code of a step already used (replay within the 90-second window).
+  - `LocalUserSrv.createUser` uses `user.autoCreateDefaults` (read-only, no organisation).
+
+### Not changed
+
+- TH4-007, two parts left for a decision:
+  - API keys and TOTP secrets are still stored as they are in the database. Hashing API
+    keys ends `GET /api/v1/user/{id}/key` (show the key again) and needs a migration;
+    encrypting TOTP secrets needs a key kept outside the database.
+  - LDAP and AD `useSSL` still default to false: the default is in the ScalliGraph
+    submodule, which points to the public TheHive-Project repository. Set `useSSL = true`
+    in each LDAP or AD provider.
+
 ### How it was verified
 
+- `LocalPasswordAuthSrvTest`: lockout after 5 wrong passwords by default, off with
+  `maxAttempts = 0`, a locked account refused without a password check or a counted failure.
+  `AuthenticationCtrlTest`: a locked account gets the wrong-password answer.
+  `TOTPAuthSrvTest` (new): steps, distinct secrets, replay refused, 5 wrong codes then
+  refusal until the window passes, failures forgotten after a right code.
+  `LocalUserSrvSsoTest` (new): no organisation, no user; organisation only gives read-only;
+  auto-creation off still refuses.
 - `client-common` `OutboundPolicyTest` (new, 9 tests, fake DNS): private networks allowed;
   link-local, metadata (IPv4, IPv6, IPv4-mapped, Alibaba), unspecified addresses refused by
   IP and by name; loopback refused unless allowed, also when one of several resolved

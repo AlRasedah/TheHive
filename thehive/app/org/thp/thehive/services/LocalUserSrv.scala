@@ -50,8 +50,12 @@ class LocalUserSrv @Inject() (
     if (autocreate) {
       val profileFieldName      = configuration.getOptional[String]("user.profileFieldName")
       val organisationFieldName = configuration.getOptional[String]("user.organisationFieldName")
-      val defaultProfile        = configuration.getOptional[String]("user.defaults.profile")
-      val defaultOrg            = configuration.getOptional[String]("user.defaults.organisation")
+      // TH4-007: users created on single sign-on take their profile and organisation from the
+      // identity provider, or from user.autoCreateDefaults (read-only, no organisation). They no
+      // longer fall back to user.defaults, whose admin profile in the admin organisation made them
+      // platform administrators.
+      val defaultProfile = configuration.getOptional[String]("user.autoCreateDefaults.profile").map(_.trim).filter(_.nonEmpty)
+      val defaultOrg     = configuration.getOptional[String]("user.autoCreateDefaults.organisation").map(_.trim).filter(_.nonEmpty)
       def readData(json: JsObject, field: Option[String], default: Option[String]): Try[String] =
         Try((json \ field.get).as[String])
           .orElse(Try((json \ field.get).as[Seq[String]].head))
