@@ -59,7 +59,7 @@ class ConfigCtrl @Inject() (
         if (!organisationSrv.current.isAdmin)
           Failure(AuthorizationError("You must be in `admin` organisation to change global configuration"))
         else {
-          logger.info(s"app config value set: $path ${request.body("value")}")
+          logger.info(s"app config value set: $path") // TH4-008: the value can be a secret
           appConfig.set(path, request.body("value"))(request).map(_ => Results.NoContent)
         }
       }
@@ -127,7 +127,7 @@ class ConfigCtrl @Inject() (
           Failure(AuthorizationError("Notifications are set by an organisation administrator, not in user settings"))
         else {
         val config = appConfig.context(userConfigContext).item[JsValue](path, "")
-        logger.info(s"user config value set: $path ${request.body("value")}")
+        logger.info(s"user config value set: $path")
         config.setJson(request, request.body("value")).map { _ =>
           Results.Ok(
             Json.obj(
@@ -174,16 +174,18 @@ class ConfigCtrl @Inject() (
           .config
           .toIterator
           .foldLeft(defaultValue)((default, config) => mergeConfig(default, config.name.split('.').toSeq, config.value))
+        val visibleConfiguration =
+          if (request.isPermitted(Permissions.manageConfig)) orgConfiguration else SecretRedaction.redact(orgConfiguration)
 
         request.body("path") match {
           case Some(path: String) =>
             path
               .split('.')
-              .foldLeft[JsLookupResult](JsDefined(orgConfiguration))((cfg, key) => cfg \ key)
+              .foldLeft[JsLookupResult](JsDefined(visibleConfiguration))((cfg, key) => cfg \ key)
               .toOption
               .fold[Try[Result]](Failure(NotFoundError(s"The configuration $path doesn't exist")))(v => Success(Results.Ok(v)))
           case None =>
-            Success(Results.Ok(orgConfiguration))
+            Success(Results.Ok(visibleConfiguration))
         }
       }
 
@@ -192,11 +194,13 @@ class ConfigCtrl @Inject() (
       .auth { implicit request =>
         Try {
           val config = appConfig.context(organisationConfigContext).item[JsValue](path, "")
+          def visible(value: JsValue): JsValue =
+            if (request.isPermitted(Permissions.manageConfig)) value else SecretRedaction.redactItem(path, value)
           Results.Ok(
             Json.obj(
               "path"         -> config.path,
-              "defaultValue" -> config.getDefaultValueJson,
-              "value"        -> config.getJson(request)
+              "defaultValue" -> visible(config.getDefaultValueJson),
+              "value"        -> visible(config.getJson(request))
             )
           )
         }.recover {
@@ -216,7 +220,7 @@ class ConfigCtrl @Inject() (
       .extract("value", FieldsParser.json.on("value"))
       .authPermitted(Permissions.manageConfig) { implicit request =>
         val config = appConfig.context(organisationConfigContext).item[JsValue](path, "")
-        logger.info(s"organisation config value set: $path ${request.body("value")}")
+        logger.info(s"organisation config value set: $path")
         config.setJson(request, request.body("value")).map { _ =>
           Results.Ok(
             Json.obj(

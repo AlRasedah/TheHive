@@ -52,7 +52,8 @@ class MispCtrl @Inject() (
 
   def cleanMispAlerts: Action[AnyContent] =
     entrypoint("clean MISP alerts")
-      .authTransaction(db) { implicit request => implicit graph =>
+      // TH4-008: deletes every MISP alert of the organisation; any signed-in user could run it.
+      .authPermittedTransaction(db, Permissions.manageAlert) { implicit request => implicit graph =>
         alertSrv
           .startTraversal
           .filterByType("misp")

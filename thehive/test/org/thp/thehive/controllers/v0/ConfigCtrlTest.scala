@@ -54,6 +54,27 @@ class ConfigCtrlTest extends PlaySpecification with TestAppBuilder {
       ok
     }
 
+    "mask organisation secrets for members who cannot change the configuration (TH4-008)" in testApp { app =>
+      // organisation.defaults has "notification" only; any JSON is stored under it
+      val secret = Json.parse("""{"value": [{"url": "https://hook", "auth": {"type": "bearer", "key": "s3cr3t"}, "proxy": {"password": "pw"}}]}""")
+      val set = app[ConfigCtrl].organisationSet("notification")(
+        FakeRequest("PUT", "/api/config/organisation/notification").withHeaders("user" -> "certadmin@thehive.local").withJsonBody(secret)
+      )
+      status(set) must equalTo(200).updateMessage(s => s"$s\n${contentAsString(set)}")
+
+      def get(user: String) =
+        contentAsString(app[ConfigCtrl].organisationGet("notification")(FakeRequest("GET", "/api/config/organisation/notification").withHeaders("user" -> user)))
+      def list(user: String) =
+        contentAsString(app[ConfigCtrl].organisationList(FakeRequest("GET", "/api/config/organisation").withHeaders("user" -> user)))
+
+      get("certuser@thehive.local") must not(contain("s3cr3t"))
+      get("certuser@thehive.local") must not(contain("\"pw\""))
+      get("certuser@thehive.local") must contain("https://hook")
+      get("certuser@thehive.local") must not(contain("s3cr3t"))
+      list("certuser@thehive.local") must not(contain("s3cr3t"))
+      get("certadmin@thehive.local") must contain("s3cr3t")
+    }
+
     "still set other user settings" in testApp { app =>
       val request = FakeRequest("PUT", "/api/config/user/organisation")
         .withHeaders("user" -> "certuser@thehive.local")
