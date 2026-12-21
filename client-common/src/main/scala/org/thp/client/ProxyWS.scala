@@ -7,9 +7,11 @@ import org.thp.scalligraph.services.config.ApplicationConfig.durationFormat
 import play.api.Logger
 import play.api.libs.json._
 import play.api.libs.ws.ahc.{AhcWSClient, AhcWSClientConfig}
-import play.api.libs.ws.{DefaultWSProxyServer, WSClient, WSClientConfig, WSProxyServer, WSRequest}
+import play.api.libs.ws.{DefaultWSProxyServer, WSClient, WSClientConfig, WSProxyServer, WSRequest, WSRequestExecutor, WSRequestFilter}
 
+import scala.concurrent.Future
 import scala.concurrent.duration.{Duration, DurationInt}
+import scala.util.{Failure, Success}
 
 case class ProxyWSConfig(wsConfig: AhcWSClientConfig = AhcWSClientConfig(), proxyConfig: Option[WSProxyServer] = None)
 
@@ -229,10 +231,21 @@ class ProxyWS(ws: AhcWSClient, val proxy: Option[WSProxyServer], val policy: Out
 
   override def underlying[T]: T = ws.underlying
 
-  /** Throws OutboundDenied for a URL the policy refuses. */
+  /**
+    * A request to a URL the policy refuses fails with OutboundDenied when it is run, without a
+    * connection. It does not throw here: a refused server in the configuration must not stop
+    * TheHive from starting (connectors check their servers' status from their constructor).
+    */
   override def url(url: String): WSRequest = {
-    policy.check(url).get
-    val req = ws.url(url)
+    val req = policy.check(url) match {
+      case Success(_) => ws.url(url)
+      case Failure(denied) =>
+        // a URL Play cannot parse (file:, ...) gets a placeholder; the filter stops it either way
+        scala.util
+          .Try(ws.url(url))
+          .getOrElse(ws.url("http://refused.invalid/"))
+          .withRequestFilter(WSRequestFilter(_ => WSRequestExecutor(_ => Future.failed(denied))))
+    }
     proxy.fold(req)(req.withProxyServer)
   }
 
