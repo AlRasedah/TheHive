@@ -5,7 +5,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 H="${1:-http://127.0.0.1:9000}"
 JAR="$(mktemp)"; trap 'rm -f "$JAR"' EXIT
-api() { curl -sS -f -m 30 -b "$JAR" -c "$JAR" -H 'Content-Type: application/json' "$@"; }
+# TH4-009: requests signed in with the session cookie carry the XSRF token the page cookie holds
+curl -sS -f -m 30 -c "$JAR" -H 'Accept: text/html' -o /dev/null "$H/"
+TOKEN="$(awk '$6 == "THEHIVE-XSRF-TOKEN" { print $7 }' "$JAR")"
+api() { curl -sS -f -m 30 -b "$JAR" -c "$JAR" -H 'Content-Type: application/json' -H "X-THEHIVE-XSRF-TOKEN: $TOKEN" "$@"; }
 
 api -o /dev/null -d '{"user":"admin@thehive.local","password":"secret"}' "$H/api/v1/login"
 api -o /dev/null -d '{"name":"SOC","description":"Test SOC"}' "$H/api/v1/organisation"

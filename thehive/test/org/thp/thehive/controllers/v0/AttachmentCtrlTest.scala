@@ -51,6 +51,24 @@ class AttachmentCtrlTest extends PlaySpecification with TestAppBuilder {
     header("Content-Disposition", result) must beSome("attachment; filename=\"lol.zip\"")
   }
 
+  "encrypt the zipped attachment with AES-256, not ZipCrypto (TH4-011)" in testApp { app =>
+    import net.lingala.zip4j.ZipFile
+    import net.lingala.zip4j.model.enums.{AesKeyStrength, EncryptionMethod}
+    attachToSharedObservable(app)
+    val result = downloadZip(app, "socuser@thehive.local", dataId)
+    status(result) must equalTo(200)
+    val zip = java.nio.file.Files.createTempFile("th4-011-", ".zip")
+    java.nio.file.Files.write(zip, contentAsBytes(result)(defaultAwaitTimeout, app[akka.stream.Materializer]).toArray)
+    val zipFile = new ZipFile(zip.toFile, "malware".toCharArray)
+    val entry   = zipFile.getFileHeaders.get(0)
+    entry.isEncrypted must beTrue
+    entry.getEncryptionMethod must equalTo(EncryptionMethod.AES)
+    entry.getAesExtraDataRecord.getAesKeyStrength must equalTo(AesKeyStrength.KEY_STRENGTH_256)
+    val is = zipFile.getInputStream(entry)
+    try scala.io.Source.fromInputStream(is).mkString must equalTo(data)
+    finally { is.close(); java.nio.file.Files.delete(zip) }
+  }
+
   "refuse an attachment of an observable another organisation owns" in testApp { app =>
     attachToSharedObservable(app)
     status(download(app, "puguser@thehive.local", dataId))    must equalTo(404)

@@ -40,11 +40,16 @@ class MispImportSrv @Inject() (
     auditSrv: AuditSrv,
     userSrv: UserSrv,
     attachmentSrv: AttachmentSrv,
+    configuration: play.api.Configuration,
     implicit val ec: ExecutionContext,
     implicit val mat: Materializer
 ) {
 
   lazy val logger: Logger = Logger(getClass)
+
+  /** TH4-011: largest MISP attachment imported; a bigger one is not written to disk. */
+  lazy val maxAttachmentSize: Long =
+    if (configuration.has("misp.attachment.maxSize")) configuration.underlying.getBytes("misp.attachment.maxSize").longValue else 50L * 1024 * 1024
 
   def eventToAlert(client: TheHiveMispClient, event: Event, organisationId: EntityId): Try[Alert] =
     client
@@ -249,37 +254,54 @@ class MispImportSrv @Inject() (
   )(implicit graph: Graph, authContext: AuthContext): Try[Observable with Entity] = {
     val file = Files.createTempFile("misp-attachment-", "")
     try {
-      Await.result(src.runWith(FileIO.toPath(file)), 1.hour)
-      val hash = attachmentSrv.hashers.fromPath(file).head.toString
-      val existingObservable =
-        if (creation) None
-        else
-          alertSrv
-            .get(alert)
-            .observables
-            .filterOnType(observable.dataType)
-            .filterOnAttachmentName(filename)
-            .filterOnAttachmentContentType(contentType)
-            .filterOnAttachmentHash(hash)
-            .richObservable
-            .headOption
-      existingObservable match {
-        case None =>
-          logger.debug(s"Observable ${observable.dataType}:$filename:$contentType doesn't exist, create it")
-          alertSrv.createObservable(alert, observable, FFile(filename, file, contentType)).map(_.observable)
-        case Some(richObservable) =>
-          logger.debug(s"Observable ${observable.dataType}:$filename:$contentType exists, update it")
-          for {
-            obs <-
-              observableSrv
-                .get(richObservable.observable)
-                .when(richObservable.message != observable.message)(_.update(_.message, observable.message))
-                .when(richObservable.tlp != observable.tlp)(_.update(_.tlp, observable.tlp))
-                .when(richObservable.ioc != observable.ioc)(_.update(_.ioc, observable.ioc))
-                .when(richObservable.sighted != observable.sighted)(_.update(_.sighted, observable.sighted))
-                .when(richObservable.tags.toSet != observable.tags.toSet)(_.update(_.tags, observable.tags))
-                .getOrFail("Observable")
-          } yield obs
+      Try(
+        Await.result(
+          src
+            .limitWeighted(maxAttachmentSize)(_.length.toLong)
+            .recoverWithRetries(
+              1,
+              {
+                case _: akka.stream.StreamLimitReachedException =>
+                  Source.failed(CreateError(s"MISP attachment $filename is larger than $maxAttachmentSize bytes (misp.attachment.maxSize)"))
+              }
+            )
+            .runWith(FileIO.toPath(file)),
+          1.hour
+        )
+      ).recoverWith {
+        case e: akka.stream.IOOperationIncompleteException if e.getCause != null => Failure(e.getCause)
+      }.flatMap { _ =>
+        val hash = attachmentSrv.hashers.fromPath(file).head.toString
+        val existingObservable =
+          if (creation) None
+          else
+            alertSrv
+              .get(alert)
+              .observables
+              .filterOnType(observable.dataType)
+              .filterOnAttachmentName(filename)
+              .filterOnAttachmentContentType(contentType)
+              .filterOnAttachmentHash(hash)
+              .richObservable
+              .headOption
+        existingObservable match {
+          case None =>
+            logger.debug(s"Observable ${observable.dataType}:$filename:$contentType doesn't exist, create it")
+            alertSrv.createObservable(alert, observable, FFile(filename, file, contentType)).map(_.observable)
+          case Some(richObservable) =>
+            logger.debug(s"Observable ${observable.dataType}:$filename:$contentType exists, update it")
+            for {
+              obs <-
+                observableSrv
+                  .get(richObservable.observable)
+                  .when(richObservable.message != observable.message)(_.update(_.message, observable.message))
+                  .when(richObservable.tlp != observable.tlp)(_.update(_.tlp, observable.tlp))
+                  .when(richObservable.ioc != observable.ioc)(_.update(_.ioc, observable.ioc))
+                  .when(richObservable.sighted != observable.sighted)(_.update(_.sighted, observable.sighted))
+                  .when(richObservable.tags.toSet != observable.tags.toSet)(_.update(_.tags, observable.tags))
+                  .getOrFail("Observable")
+            } yield obs
+        }
       }
     } finally Files.delete(file)
   }

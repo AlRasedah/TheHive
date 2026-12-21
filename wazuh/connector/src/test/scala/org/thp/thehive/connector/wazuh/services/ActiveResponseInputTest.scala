@@ -55,6 +55,14 @@ class ActiveResponseInputTest extends Specification {
       ActiveResponseInput.checkValue(quarantine, None) must beFailedTry
     }
 
+    "accept Wazuh 4 agent IDs and Wazuh 5 agent UUIDs only (TH4-016)" in {
+      Seq("001", "1234", "12345678", "0f8fad5b-d9cb-469f-a165-70867728950e").map(ActiveResponseInput.validAgentId) must contain(beTrue).foreach
+      Seq("01", "123456789", "abc", "0f8fad5b-d9cb-469f-a165", "0f8fad5b-d9cb-469f-a165-70867728950e;id", "../001", "001 ", "")
+        .map(ActiveResponseInput.validAgentId) must contain(beFalse).foreach
+      val request = Json.obj("command" -> "firewall-drop", "agents" -> Seq(" 0F8FAD5B-D9CB-469F-A165-70867728950E ")).as[ActiveResponseRequest]
+      request.agents must equalTo(Seq("0f8fad5b-d9cb-469f-a165-70867728950e"))
+    }
+
     "refuse a catalog entry that is not a script name, an alert field or plain arguments" in {
       command(Json.obj("name" -> "x", "command" -> "!../../bin/sh")).isError must beTrue
       command(Json.obj("name" -> "x", "command" -> "!x", "parameter" -> "src ip")).isError must beTrue

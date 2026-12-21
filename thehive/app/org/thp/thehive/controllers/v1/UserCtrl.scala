@@ -19,7 +19,7 @@ import play.api.http.HttpEntity
 import play.api.libs.json.{JsNull, JsObject, Json}
 import play.api.mvc._
 
-import java.util.{Base64, Date}
+import java.util.Date
 import javax.inject.{Inject, Singleton}
 import scala.util.{Failure, Success, Try}
 
@@ -233,8 +233,9 @@ class UserCtrl @Inject() (
                       userSrv.unsetAvatar(user)
                       Success(Json.obj("avatar" -> JsNull))
                     case avatar =>
-                      attachmentSrv
-                        .create(s"${user.login}.avatar", "image/jpeg", Base64.getDecoder.decode(avatar))
+                      AvatarImage // TH4-010: size, Base64 and image type checked, type taken from the bytes
+                        .decode(avatar)
+                        .flatMap { case (bytes, contentType) => attachmentSrv.create(s"${user.login}.avatar", contentType, bytes) }
                         .flatMap(userSrv.setAvatar(user, _))
                         .map(_ => Json.obj("avatar" -> "[binary data]"))
                   }.flip
@@ -355,11 +356,12 @@ class UserCtrl @Inject() (
           case Some(avatar) if attachmentSrv.exists(avatar) =>
             Success(
               Result(
-                header = ResponseHeader(200),
+                // TH4-010: an avatar stored before the type check is not served as SVG or HTML
+                header = ResponseHeader(200, Map("Content-Security-Policy" -> "default-src 'none'; sandbox")),
                 body = HttpEntity.Streamed(
                   attachmentSrv.source(avatar),
                   Some(avatar.size),
-                  Some(avatar.contentType)
+                  Some(AvatarImage.servedType(avatar.contentType))
                 )
               )
             )

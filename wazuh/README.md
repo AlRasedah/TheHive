@@ -136,22 +136,29 @@ Any authenticated user can list agents and the response history of their organis
    chmod 750 /var/ossec/integrations/custom-alrasedah-soar.py
    ```
 
-3. Add to `/var/ossec/etc/ossec.conf` and restart the manager (`systemctl restart wazuh-manager`):
+3. Put the API key in `/var/ossec/etc/alrasedah-soar.json`, owned by `root:wazuh`, mode 640. Do not use
+   `<api_key>` in ossec.conf: `wazuh-integratord` passes it to the script on the command line, where any
+   local user on the manager can read it in the process list. The script still accepts it there, and logs a
+   warning.
+
+   ```json
+   {"api_key": "SOAR_API_KEY", "server": "wazuh-prod", "organisation": "soc", "ca_file": "/var/ossec/etc/soar-ca.pem"}
+   ```
+
+   ```bash
+   chown root:wazuh /var/ossec/etc/alrasedah-soar.json
+   chmod 640 /var/ossec/etc/alrasedah-soar.json
+   ```
+
+4. Add to `/var/ossec/etc/ossec.conf` and restart the manager (`systemctl restart wazuh-manager`):
 
    ```xml
    <integration>
      <name>custom-alrasedah-soar.py</name>
      <hook_url>https://soar.example.com</hook_url>
-     <api_key>SOAR_API_KEY</api_key>
      <level>7</level>
      <alert_format>json</alert_format>
    </integration>
-   ```
-
-4. Optional: `/var/ossec/etc/alrasedah-soar.json` (owned by `root:wazuh`, mode 640):
-
-   ```json
-   {"server": "wazuh-prod", "organisation": "soc", "ca_file": "/var/ossec/etc/soar-ca.pem"}
    ```
 
    `server` must match a `wazuh.servers` name when several are configured. Without it the SOAR uses the server

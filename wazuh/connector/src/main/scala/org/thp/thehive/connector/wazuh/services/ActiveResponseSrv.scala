@@ -52,7 +52,7 @@ object ActiveResponseRequest {
     } yield ActiveResponseRequest(
       server.filter(_.nonEmpty),
       command.trim,
-      agents.getOrElse(Nil).map(_.trim).filter(_.nonEmpty).distinct,
+      agents.getOrElse(Nil).map(_.trim.toLowerCase).filter(_.nonEmpty).distinct,
       allAgents.getOrElse(false),
       value.map(_.trim).filter(_.nonEmpty),
       arguments.getOrElse(Nil),
@@ -102,8 +102,6 @@ class ActiveResponseSrv @Inject() (
   val responseTaskTitle   = "Wazuh active response"
   val responseTaskGroup   = "wazuh"
 
-  private val agentIdPattern = "^[0-9]{3,8}$"
-
   private def findCommand(name: String): Try[ActiveResponseCommand] =
     ActiveResponseInput.findCommand(connector.commands, connector.allowCustomCommand, name)
 
@@ -133,7 +131,10 @@ class ActiveResponseSrv @Inject() (
         if (request.allAgents && request.agents.nonEmpty) Failure(BadRequestError("Give agents or allAgents, not both"))
         else if (!request.allAgents && request.agents.isEmpty) Failure(BadRequestError("At least one agent must be selected"))
         else Success(())
-      _       <- request.agents.find(!_.matches(agentIdPattern)).fold[Try[Unit]](Success(()))(a => Failure(BadRequestError(s"$a is not a Wazuh agent ID")))
+      _ <- request
+        .agents
+        .find(a => !ActiveResponseInput.validAgentId(a))
+        .fold[Try[Unit]](Success(()))(a => Failure(BadRequestError(s"$a is not a Wazuh agent ID")))
       context <- contextOf(request)
       // TH4-014: agent count, protected agents, addresses and accounts, rate; last, so that only
       // a response that passed every other check is counted.
