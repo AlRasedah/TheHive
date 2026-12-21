@@ -121,6 +121,16 @@ object WazuhAlertMapper {
       .collect { case (k, Some(v)) => s"| **$k** | ${v.replace("|", "\\|").replace("\n", " ")} |" }
       .mkString("| | |\n|---|---|\n", "\n", "\n")
 
+  /** TH4-016: a fenced code block whose fence is longer than any run of backticks in the content,
+    * so that a log line cannot close it and have the rest rendered as Markdown (CommonMark: a
+    * closing fence must be at least as long as the opening one).
+    */
+  def codeBlock(content: String, language: String): String = {
+    val longestRun = "`+".r.findAllIn(content).map(_.length).foldLeft(0)(_ max _)
+    val fence      = "`" * (longestRun + 1).max(3)
+    s"$fence$language\n$content\n$fence\n"
+  }
+
   def description(raw: JsObject, server: WazuhServerConfig): String = {
     val mitre = (raw \ "rule" \ "mitre").asOpt[JsObject]
     val summary = markdownTable(
@@ -144,8 +154,8 @@ object WazuhAlertMapper {
         ).filter(_.nonEmpty)
       )
     )
-    val fullLog = str(raw, "full_log").fold("")(log => s"\n### Log\n```\n$log\n```\n")
-    val data    = (raw \ "data").asOpt[JsObject].fold("")(d => s"\n### Event data\n```json\n${Json.prettyPrint(d)}\n```\n")
+    val fullLog = str(raw, "full_log").fold("")(log => s"\n### Log\n${codeBlock(log, "")}")
+    val data    = (raw \ "data").asOpt[JsObject].fold("")(d => s"\n### Event data\n${codeBlock(Json.prettyPrint(d), "json")}")
     s"### Wazuh alert\n$summary$fullLog$data"
   }
 

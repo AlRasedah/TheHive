@@ -114,15 +114,37 @@ limits what one response may reach. A refused request is not sent to Wazuh and n
 | `allowAllAgents` | `false` | a response on every agent at once is refused |
 | `maxAgents` | `5` | most agents one response may name |
 | `protectedAgents` | `[]` | agents never sent a response; `000` (the manager) always |
-| `protectedCidrs` | `[]` | addresses never blocked; loopback, link-local (incl. 169.254.169.254), multicast and broadcast always. Add DNS servers, gateways, domain controllers, the SOC network and the Wazuh managers |
-| `protectedUsers` | `[]` | accounts never disabled; root, Administrator, SYSTEM, wazuh and ossec always |
+| `protectedCidrs` | `[]` | addresses never blocked; loopback, link-local (incl. 169.254.169.254), multicast, broadcast and the address of the Wazuh server the response goes through always. Add DNS servers, default gateways, domain controllers, the SOC network and the other Wazuh cluster nodes: the SOAR cannot know them |
+| `protectedUsers` | `[]` | accounts never disabled; root, Administrator, SYSTEM, LocalSystem, krbtgt, wazuh and ossec always, also written `DOMAIN\name` or `name@domain` |
 | `maxPerWindow`, `window` | `10`, `1 minute` | most responses an organisation may run within the window |
+
+### Second-analyst approval
+
+Some responses are not sent at once: they wait on the **Wazuh response** page, tab **Waiting for
+approval**, until another analyst with `manageAction` approves them. The analyst who asked cannot
+approve their own request, but can reject it. On approval the request is checked again against the
+current catalog and limits, counted in the rate, sent, and recorded with both names (`_createdBy` and
+`reviewedBy`) in the response history and the case task log. Settings, in
+`wazuh.activeResponse.guardrails.approval`:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `commands` | `["disable-account", "restart-wazuh"]` | commands that always need a second analyst |
+| `aboveAgents` | `1` | a response naming more agents than this needs one |
+| `ttl` | `1 hour` | a request not approved in time expires (status `Expired`) |
+
+A response on every agent always needs approval (and `allowAllAgents` must be on). API:
+`POST /api/connector/wazuh/active-response` answers `202` with status `PendingApproval` for such a
+request; `GET .../active-response/pending` lists them; `POST .../active-response/<id>/approve` and
+`.../<id>/reject` take an optional `{"comment": "..."}`.
 
 ### Who can run a response
 
 The `manageAction` permission ("Run responders") controls active responses, as it does for Cortex responders.
 It is in the default `analyst` and `org-admin` profiles; remove it from a profile to make it read-only.
-Any authenticated user can list agents and the response history of their organisation.
+Listing agents, the command catalog, the manager's command list and the requests waiting for
+approval also needs `manageAction` (TH4-016); a read-only user sees the server status and the
+response history of their organisation only.
 
 ## 3. Forward Wazuh alerts to the SOAR
 

@@ -6,7 +6,7 @@ import org.thp.scalligraph.models.{Database, Entity}
 import org.thp.scalligraph.services.VertexSrv
 import org.thp.scalligraph.traversal.Graph
 import org.thp.scalligraph.traversal.TraversalOps._
-import org.thp.scalligraph.{BadRequestError, EntityIdOrName}
+import org.thp.scalligraph.{AuthorizationError, BadRequestError, EntityIdOrName}
 import org.thp.thehive.connector.wazuh.models.WazuhAction
 import org.thp.thehive.connector.wazuh.services.WazuhAlertMapper.Tags
 import org.thp.thehive.models._
@@ -17,7 +17,9 @@ import org.thp.thehive.services._
 import play.api.Logger
 import play.api.libs.json._
 
+import java.net.{InetAddress, URI}
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
@@ -120,6 +122,15 @@ class ActiveResponseSrv @Inject() (
       case _                   => Failure(BadRequestError("contextType and contextId must be given together"))
     }
 
+  /** The addresses of a Wazuh server, which its agents must never block (TH4-014). */
+  private def managerAddresses(client: WazuhClient): Seq[InetAddress] =
+    Try(new URI(client.config.url).getHost)
+      .toOption
+      .flatMap(Option(_))
+      .map(_.stripPrefix("[").stripSuffix("]"))
+      .flatMap(host => Try(InetAddress.getAllByName(host).toSeq).toOption)
+      .getOrElse(Nil)
+
   def run(request: ActiveResponseRequest)(implicit authContext: AuthContext, ec: ExecutionContext): Future[JsObject] = {
     val prepared = for {
       client <-
@@ -136,60 +147,229 @@ class ActiveResponseSrv @Inject() (
         .find(a => !ActiveResponseInput.validAgentId(a))
         .fold[Try[Unit]](Success(()))(a => Failure(BadRequestError(s"$a is not a Wazuh agent ID")))
       context <- contextOf(request)
-      // TH4-014: agent count, protected agents, addresses and accounts, rate; last, so that only
-      // a response that passed every other check is counted.
-      _ <- guard.check(authContext.organisation.toString, request.agents, request.allAgents, command.parameter, request.value)
-    } yield (client, command, value, extra, context)
+      // TH4-014: agent count, protected agents, addresses and accounts
+      _ <- guard.checkAgents(request.agents, request.allAgents)
+      _ <- guard.checkValue(command.parameter, request.value, managerAddresses(client))
+      approval = guard.needsApproval(command.name, request.agents, request.allAgents)
+      // the rate counts responses sent; one waiting for approval is counted when it is approved
+      _ <- if (approval.isEmpty) guard.checkRate(authContext.organisation.toString) else Success(())
+    } yield (client, command, value, extra, context, approval)
 
     Future.fromTry(prepared).flatMap {
-      case (client, command, value, extra, context) =>
+      case (client, command, value, extra, context, Some(reason)) =>
         val alertData = value.fold(Json.obj())(v => Json.obj(v._1 -> v._2))
-        val alert     = Json.obj("data" -> alertData)
-        val arguments = command.arguments ++ extra
-        client
-          .runActiveResponse(request.agents, command.command, arguments, alert)
-          .map(result =>
-            result.status -> Json.obj(
-              "message"        -> result.message,
-              "affectedAgents" -> result.affectedAgents,
-              "failedAgents"   -> result.failedAgents
-            )
+        logger.info(
+          s"${authContext.userId} asked for ${command.name} on ${if (request.allAgents) "all agents" else request.agents.mkString(", ")}" +
+            s", waiting for a second analyst because $reason"
+        )
+        Future.fromTry(
+          record(
+            client.name,
+            command,
+            request.agents,
+            command.arguments ++ extra,
+            alertData,
+            ActiveResponseSrv.pendingApproval,
+            Json.obj("message" -> s"Waiting for a second analyst to approve it: $reason", "approvalReason" -> reason),
+            request.comment,
+            context
           )
-          .recover {
-            case error =>
-              "Failure" -> Json.obj("message" -> error.getMessage, "affectedAgents" -> Seq.empty[String], "failedAgents" -> Seq.empty[JsObject])
-          }
-          .map {
-            case (status, result) =>
-              def action(implicit graph: Graph) =
-                WazuhAction(
-                  server = client.name,
-                  commandName = command.name,
-                  command = command.command,
-                  agents = request.agents,
-                  arguments = arguments,
-                  parameters = alertData,
-                  status = status,
-                  result = result,
-                  comment = request.comment,
-                  contextType = context.map(_._label),
-                  contextId = context.map(_._id.toString),
-                  organisationId = organisationSrv.currentId
-                )
-              db.tryTransaction { implicit graph =>
-                for {
-                  created <- wazuhActionSrv.createEntity(action)
-                  _       <- context.fold[Try[Unit]](Success(()))(recordInContext(_, created))
-                } yield toJson(created)
-              }.get
-          }
+        )
+      case (client, command, value, extra, context, None) =>
+        val alertData = value.fold(Json.obj())(v => Json.obj(v._1 -> v._2))
+        val arguments = command.arguments ++ extra
+        send(client, command, request.agents, arguments, alertData).map {
+          case (status, result) =>
+            record(client.name, command, request.agents, arguments, alertData, status, result, request.comment, context).get
+        }
     }
   }
+
+  /** Sends the command to Wazuh; never fails: an error becomes a Failure status. */
+  private def send(client: WazuhClient, command: ActiveResponseCommand, agents: Seq[String], arguments: Seq[String], alertData: JsObject)(
+      implicit ec: ExecutionContext
+  ): Future[(String, JsObject)] =
+    client
+      .runActiveResponse(agents, command.command, arguments, Json.obj("data" -> alertData))
+      .map(result =>
+        result.status -> Json.obj(
+          "message"        -> result.message,
+          "affectedAgents" -> result.affectedAgents,
+          "failedAgents"   -> result.failedAgents
+        )
+      )
+      .recover {
+        case error =>
+          "Failure" -> Json.obj("message" -> error.getMessage, "affectedAgents" -> Seq.empty[String], "failedAgents" -> Seq.empty[JsObject])
+      }
+
+  private def record(
+      server: String,
+      command: ActiveResponseCommand,
+      agents: Seq[String],
+      arguments: Seq[String],
+      alertData: JsObject,
+      status: String,
+      result: JsObject,
+      comment: Option[String],
+      context: Option[Product with Entity]
+  )(implicit authContext: AuthContext): Try[JsObject] =
+    db.tryTransaction { implicit graph =>
+      for {
+        created <- wazuhActionSrv.createEntity(
+          WazuhAction(
+            server = server,
+            commandName = command.name,
+            command = command.command,
+            agents = agents,
+            arguments = arguments,
+            parameters = alertData,
+            status = status,
+            result = result,
+            comment = comment,
+            contextType = context.map(_._label),
+            contextId = context.map(_._id.toString),
+            organisationId = organisationSrv.currentId
+          )
+        )
+        _ <- context.fold[Try[Unit]](Success(()))(recordInContext(_, created))
+      } yield toJson(created)
+    }
+
+  private def isExpired(action: WazuhAction with Entity): Boolean =
+    action.status == ActiveResponseSrv.pendingApproval &&
+      action._createdAt.getTime + guard.settings.approvalTtl.toMillis < System.currentTimeMillis()
+
+  private def displayedStatus(action: WazuhAction with Entity): String =
+    if (isExpired(action)) ActiveResponseSrv.expired else action.status
+
+  private def pendingAction(actionId: String)(implicit graph: Graph, authContext: AuthContext): Try[WazuhAction with Entity] =
+    wazuhActionSrv
+      .get(EntityIdOrName(actionId))
+      .has(_.organisationId, organisationSrv.currentId)
+      .getOrFail("Active response")
+      .flatMap { action =>
+        if (isExpired(action))
+          Failure(BadRequestError(s"This request expired: it waited more than ${guard.settings.approvalTtl.toMinutes} minutes for approval"))
+        else if (action.status != ActiveResponseSrv.pendingApproval)
+          Failure(BadRequestError(s"This request is not waiting for approval (${action.status})"))
+        else Success(action)
+      }
+
+  private def review(action: WazuhAction with Entity, status: String, result: JsObject)(implicit
+      graph: Graph,
+      authContext: AuthContext
+  ): Try[WazuhAction with Entity] =
+    wazuhActionSrv
+      .get(action)
+      .update(_.status, status)
+      .update(_.result, result)
+      .update(_.reviewedBy, Some(authContext.userId))
+      .update(_._updatedAt, Some(new Date))
+      .update(_._updatedBy, Some(authContext.userId))
+      .getOrFail("Active response")
+
+  private val inReview = ConcurrentHashMap.newKeySet[String]()
+
+  /** TH4-014: a second analyst approves a request; it is then checked again and sent. */
+  def approve(actionId: String, comment: Option[String])(implicit authContext: AuthContext, ec: ExecutionContext): Future[JsObject] =
+    if (!inReview.add(actionId)) Future.failed(BadRequestError("This request is already being reviewed"))
+    else {
+      val claimed = for {
+        (action, client, command) <- db.roTransaction { implicit graph =>
+          for {
+            action <- pendingAction(actionId)
+            _ <-
+              if (action._createdBy == authContext.userId)
+                Failure(AuthorizationError("A second analyst must approve this request, not the one who asked for it"))
+              else Success(())
+            client  <- connector.client(action.server, authContext.organisation.toString)
+            command <- findCommand(action.commandName)
+            _ <-
+              if (command.command == action.command) Success(())
+              else Failure(BadRequestError(s"The ${command.name} command changed since the request, ask for it again"))
+          } yield (action, client, command)
+        }
+        value = action.parameters.fields.headOption.flatMap(_._2.asOpt[String])
+        // the configuration may have changed since the request: check it again, and count it now
+        _ <- guard.check(
+          authContext.organisation.toString,
+          action.agents,
+          action.agents.isEmpty,
+          command.parameter,
+          value,
+          managerAddresses(client)
+        )
+        approved <- db.tryTransaction { implicit graph =>
+          review(
+            action,
+            ActiveResponseSrv.approved,
+            Json.obj("message" -> "Approved, being sent to Wazuh", "approvalComment" -> comment)
+          )
+        }
+      } yield (approved, client, command)
+
+      Future
+        .fromTry(claimed)
+        .flatMap {
+          case (action, client, command) =>
+            logger.info(s"${authContext.userId} approved ${action.commandName} (${action._id}) asked by ${action._createdBy}")
+            send(client, command, action.agents, action.arguments, action.parameters).map {
+              case (status, result) =>
+                db.tryTransaction { implicit graph =>
+                  for {
+                    done    <- review(action, status, result ++ Json.obj("approvalComment" -> comment))
+                    context <- contextEntity(done)
+                    _       <- context.fold[Try[Unit]](Success(()))(recordInContext(_, done))
+                  } yield toJson(done)
+                }.get
+            }
+        }
+        .andThen { case _ => inReview.remove(actionId) }
+    }
+
+  /** TH4-014: an analyst (the requester included) turns a request down; nothing is sent. */
+  def reject(actionId: String, comment: Option[String])(implicit authContext: AuthContext): Try[JsObject] =
+    if (!inReview.add(actionId)) Failure(BadRequestError("This request is already being reviewed"))
+    else
+      try db.tryTransaction { implicit graph =>
+        for {
+          action <- pendingAction(actionId)
+          message = s"Rejected by ${authContext.userId}" + comment.fold("")(c => s": $c")
+          done    <- review(action, ActiveResponseSrv.rejected, Json.obj("message" -> message, "approvalComment" -> comment))
+          context <- contextEntity(done)
+          _       <- context.fold[Try[Unit]](Success(()))(recordInContext(_, done))
+        } yield {
+          logger.info(s"${authContext.userId} rejected ${action.commandName} (${action._id}) asked by ${action._createdBy}")
+          toJson(done)
+        }
+      }
+      finally inReview.remove(actionId)
+
+  private def contextEntity(action: WazuhAction with Entity)(implicit graph: Graph, authContext: AuthContext): Try[Option[Product with Entity]] =
+    (action.contextType, action.contextId) match {
+      case (Some(t), Some(id)) => resolveContext(t.toLowerCase, id).map(Some(_)).recover { case _ => None }
+      case _                   => Success(None)
+    }
+
+  def pending(implicit graph: Graph, authContext: AuthContext): Seq[JsObject] =
+    wazuhActionSrv
+      .startTraversal
+      .has(_.organisationId, organisationSrv.currentId)
+      .has(_.status, ActiveResponseSrv.pendingApproval)
+      .sort(_.by("_createdAt", Order.desc))
+      .limit(500)
+      .toSeq
+      .filterNot(isExpired)
+      .map(toJson)
 
   private def logMessage(action: WazuhAction with Entity): String = {
     val failed = (action.result \ "failedAgents").asOpt[Seq[JsObject]].getOrElse(Nil)
     val rows = Seq(
       "Status"       -> Some(action.status),
+      "Requested by" -> Some(action._createdBy),
+      "Reviewed by"  -> action.reviewedBy,
+      "Why approval" -> (action.result \ "approvalReason").asOpt[String],
       "Wazuh server" -> Some(action.server),
       "Command"      -> Some(s"`${action.command}`"),
       "Agents"       -> Some(if (action.agents.isEmpty) "all agents" else action.agents.mkString(", ")),
@@ -197,7 +377,8 @@ class ActiveResponseSrv @Inject() (
       "Arguments"    -> Some(action.arguments.mkString(" ")).filter(_.nonEmpty),
       "Wazuh answer" -> (action.result \ "message").asOpt[String],
       "Failed"       -> Some(failed.map(Json.stringify).mkString(", ")).filter(_.nonEmpty),
-      "Comment"      -> action.comment
+      "Comment"      -> action.comment,
+      "Review note"  -> (action.result \ "approvalComment").asOpt[String]
     )
     rows
       .collect { case (k, Some(v)) => s"| **$k** | ${v.replace("|", "\\|")} |" }
@@ -239,13 +420,16 @@ class ActiveResponseSrv @Inject() (
       authContext: AuthContext
   ): Try[Unit] = {
     val responseTag = Tags("wazuh:response", action.commandName)
+    val decided = !Set(ActiveResponseSrv.pendingApproval, ActiveResponseSrv.rejected).contains(action.status)
     context._label match {
-      case "Case" => caseSrv.get(context._id).getOrFail("Case").flatMap(logInCase(_, action))
+      case "Case"                => caseSrv.get(context._id).getOrFail("Case").flatMap(logInCase(_, action))
+      case "Alert" if !decided   => Success(())
       case "Alert" =>
         alertSrv.get(context._id).getOrFail("Alert").flatMap(alertSrv.addTags(_, Set(responseTag)))
       case "Observable" =>
         observableSrv.get(context._id).`case`.headOption match {
           case Some(c) => logInCase(c, action)
+          case None if !decided => Success(())
           case None =>
             observableSrv.get(context._id).alert.headOption.fold[Try[Unit]](Success(()))(alertSrv.addTags(_, Set(responseTag)))
         }
@@ -264,7 +448,8 @@ class ActiveResponseSrv @Inject() (
       "agents"      -> action.agents,
       "arguments"   -> action.arguments,
       "parameters"  -> action.parameters,
-      "status"      -> action.status,
+      "status"      -> displayedStatus(action),
+      "reviewedBy"  -> action.reviewedBy,
       "result"      -> action.result,
       "comment"     -> action.comment,
       "contextType" -> action.contextType,
@@ -314,4 +499,11 @@ class ActiveResponseSrv @Inject() (
         rules = WazuhAlertMapper.tagValues(tags, Tags.rule)
       )
     }
+}
+
+object ActiveResponseSrv {
+  val pendingApproval = "PendingApproval"
+  val approved        = "Approved"
+  val rejected        = "Rejected"
+  val expired         = "Expired"
 }

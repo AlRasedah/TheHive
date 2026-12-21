@@ -95,5 +95,12 @@ class WazuhAlertMapperTest extends Specification {
       command.label   must beEqualTo("firewall-drop")
       Json.obj("name" -> "restart", "parameter" -> "none").as[ActiveResponseCommand].parameter must beNone
     }
+
+    "keep a log line with backticks inside its code block (TH4-016)" in {
+      val block = WazuhAlertMapper.codeBlock("a ``` b\n```\n# title\n````` c", "")
+      block must startWith("``````\n")
+      block must endWith("\n``````\n")
+      WazuhAlertMapper.codeBlock("plain", "json") must beEqualTo("```json\nplain\n```\n")
+    }
   }
 }

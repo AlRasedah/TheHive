@@ -4,6 +4,7 @@ import org.thp.client.Cidr
 import org.thp.scalligraph.{AuthorizationError, BadRequestError}
 import play.api.Configuration
 
+import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration._
@@ -17,7 +18,10 @@ case class GuardrailSettings(
     protectedCidrs: Seq[Cidr],
     protectedUsers: Set[String],
     maxPerWindow: Int,
-    window: FiniteDuration
+    window: FiniteDuration,
+    approvalCommands: Set[String],
+    approvalAboveAgents: Int,
+    approvalTtl: FiniteDuration
 )
 
 object GuardrailSettings {
@@ -36,7 +40,18 @@ object GuardrailSettings {
     "fe80::/10",
     "ff00::/8"
   )
-  val builtInUsers: Set[String] = Set("root", "administrator", "system", "nt authority\\system", "wazuh", "ossec")
+  val builtInUsers: Set[String] =
+    Set("root", "administrator", "system", "nt authority\\system", "localsystem", "krbtgt", "wazuh", "ossec")
+
+  /** The forms an account name is compared in: as given, without a DOMAIN\ prefix, without an @domain suffix. */
+  def accountForms(value: String): Set[String] = {
+    val v          = value.trim.toLowerCase
+    val noDomain   = v.substring(v.lastIndexOf('\\') + 1)
+    val noUpnRealm = noDomain.takeWhile(_ != '@')
+    Set(v, noDomain, noUpnRealm).filter(_.nonEmpty)
+  }
+
+  val defaultApprovalCommands: Seq[String] = Seq("disable-account", "restart-wazuh")
 
   def apply(configuration: Configuration): GuardrailSettings = {
     val c = configuration.getOptional[Configuration]("wazuh.activeResponse.guardrails").getOrElse(Configuration.empty)
@@ -48,7 +63,10 @@ object GuardrailSettings {
       protectedCidrs = (builtInCidrs ++ strings("protectedCidrs")).map(Cidr.parse(_).get),
       protectedUsers = builtInUsers ++ strings("protectedUsers").map(_.toLowerCase),
       maxPerWindow = c.getOptional[Int]("maxPerWindow").getOrElse(10).max(1),
-      window = c.getOptional[FiniteDuration]("window").getOrElse(1.minute)
+      window = c.getOptional[FiniteDuration]("window").getOrElse(1.minute),
+      approvalCommands = c.getOptional[Seq[String]]("approval.commands").getOrElse(defaultApprovalCommands).map(_.trim).filter(_.nonEmpty).toSet,
+      approvalAboveAgents = c.getOptional[Int]("approval.aboveAgents").getOrElse(1).max(0),
+      approvalTtl = c.getOptional[FiniteDuration]("approval.ttl").getOrElse(1.hour)
     )
   }
 }
@@ -58,7 +76,9 @@ object GuardrailSettings {
   *  - names more agents than maxAgents, or a protected agent (000, the manager, always),
   *  - would block a protected address (loopback, link-local, multicast, and the configured
   *    blocks: DNS servers, gateways, domain controllers, the SOC and the Wazuh managers),
-  *  - would disable a protected account (root, Administrator, SYSTEM, wazuh and the configured ones),
+  *  - would block the address of the Wazuh server it goes through,
+  *  - would disable a protected account (root, Administrator, SYSTEM, krbtgt, wazuh and the configured
+  *    ones, also as DOMAIN\\name or name@domain),
   *  - comes after maxPerWindow responses of the same organisation within the window.
   * The settings are read from application.conf only, not through the configuration API, so an
   * administrator session cannot loosen them.
@@ -80,15 +100,19 @@ class ActiveResponseGuard(val settings: GuardrailSettings, clock: () => Long) {
         case None    => Success(())
       }
 
-  def checkValue(parameter: Option[String], value: Option[String]): Try[Unit] =
+  /** managerAddresses: the addresses of the Wazuh server the response goes through, never blocked
+    * (an agent that blocks its manager stops reporting).
+    */
+  def checkValue(parameter: Option[String], value: Option[String], managerAddresses: Seq[InetAddress] = Nil): Try[Unit] =
     (parameter, value) match {
       case (Some(p), Some(v)) if p.endsWith("ip") =>
         Cidr.address(v) match {
-          case None                                                   => Failure(BadRequestError(s"$v is not a valid IP address"))
+          case None                                                     => Failure(BadRequestError(s"$v is not a valid IP address"))
           case Some(a) if settings.protectedCidrs.exists(_.contains(a)) => Failure(AuthorizationError(s"$v is a protected address"))
-          case Some(_)                                                => Success(())
+          case Some(a) if managerAddresses.contains(a)                  => Failure(AuthorizationError(s"$v is the address of the Wazuh server"))
+          case Some(_)                                                  => Success(())
         }
-      case (Some(p), Some(v)) if p.endsWith("user") && settings.protectedUsers.contains(v.trim.toLowerCase) =>
+      case (Some(p), Some(v)) if p.endsWith("user") && GuardrailSettings.accountForms(v).exists(settings.protectedUsers.contains) =>
         Failure(AuthorizationError(s"$v is a protected account"))
       case _ => Success(())
     }
@@ -115,12 +139,26 @@ class ActiveResponseGuard(val settings: GuardrailSettings, clock: () => Long) {
       )
   }
 
-  def check(organisation: String, agents: Seq[String], allAgents: Boolean, parameter: Option[String], value: Option[String]): Try[Unit] =
+  def check(
+      organisation: String,
+      agents: Seq[String],
+      allAgents: Boolean,
+      parameter: Option[String],
+      value: Option[String],
+      managerAddresses: Seq[InetAddress] = Nil
+  ): Try[Unit] =
     for {
       _ <- checkAgents(agents, allAgents)
-      _ <- checkValue(parameter, value)
+      _ <- checkValue(parameter, value, managerAddresses)
       _ <- checkRate(organisation)
     } yield ()
+
+  /** TH4-014: whether a live response needs a second analyst before it runs. */
+  def needsApproval(commandName: String, agents: Seq[String], allAgents: Boolean): Option[String] =
+    if (allAgents) Some("it targets every agent")
+    else if (settings.approvalCommands.contains(commandName)) Some(s"$commandName is a high-impact command")
+    else if (agents.size > settings.approvalAboveAgents) Some(s"it targets more than ${settings.approvalAboveAgents} agents")
+    else None
 
   def recentCount(organisation: String): Int = Option(recent.get(organisation)).map(_.size).getOrElse(0)
 }

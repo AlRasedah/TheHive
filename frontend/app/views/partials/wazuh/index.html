@@ -43,7 +43,10 @@
 
     <uib-tabset class="wz-tabs">
         <uib-tab heading="Agents">
-            <div class="wz-toolbar">
+            <div class="alert alert-info" ng-if="!$vm.canRespond">
+                Listing Wazuh agents needs the <code>manageAction</code> permission.
+            </div>
+            <div class="wz-toolbar" ng-if="$vm.canRespond">
                 <select class="form-control input-sm" ng-model="$vm.filter.server" ng-change="$vm.loadAgents()"
                     ng-options="s.name as s.name for s in $vm.servers" ng-if="$vm.servers.length > 1"></select>
                 <div class="input-group input-group-sm">
@@ -59,7 +62,7 @@
                     <option value="never_connected">Never connected</option>
                 </select>
             </div>
-            <table class="table table-hover wz-table">
+            <table class="table table-hover wz-table" ng-if="$vm.canRespond">
                 <thead>
                     <tr>
                         <th>ID</th>
@@ -99,6 +102,51 @@
             </table>
         </uib-tab>
 
+        <uib-tab heading="Waiting for approval ({{$vm.pending.length}})" ng-if="$vm.canRespond">
+            <p class="text-muted">
+                These responses need a second analyst before they are sent: they target several agents, every agent, or run a
+                high-impact command. The analyst who asked for one cannot approve it, but can reject it.
+            </p>
+            <table class="table table-hover wz-table">
+                <thead>
+                    <tr>
+                        <th>Asked</th>
+                        <th>Analyst</th>
+                        <th>Command</th>
+                        <th>Target</th>
+                        <th>Agents</th>
+                        <th>Why approval</th>
+                        <th>Justification</th>
+                        <th>Review</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr ng-repeat="action in $vm.pending">
+                        <td class="nowrap">{{action._createdAt | showDate}}</td>
+                        <td><user user-id="action._createdBy" icon-only="false"></user></td>
+                        <td><strong>{{action.commandName}}</strong><br><small class="text-muted">{{action.server}}</small></td>
+                        <td class="text-mono">{{$vm.parameterValue(action)}}</td>
+                        <td class="text-mono">{{action.agents.length ? action.agents.join(', ') : 'all'}}</td>
+                        <td>{{action.result.approvalReason}}</td>
+                        <td class="text-muted">{{action.comment}}</td>
+                        <td class="wz-review">
+                            <input type="text" class="form-control input-sm" placeholder="Review note (optional)" ng-model="action.reviewComment">
+                            <button class="btn btn-xs btn-danger" ng-click="$vm.review(action, true)" ng-disabled="action.reviewing || $vm.isMine(action)"
+                                uib-tooltip="{{$vm.isMine(action) ? 'A second analyst must approve it' : 'Send it to Wazuh now'}}">
+                                <i class="fa fa-check"></i> Approve and run
+                            </button>
+                            <button class="btn btn-xs btn-default" ng-click="$vm.review(action, false)" ng-disabled="action.reviewing">
+                                <i class="fa fa-times"></i> Reject
+                            </button>
+                        </td>
+                    </tr>
+                    <tr ng-if="$vm.pending.length === 0">
+                        <td colspan="8" class="text-muted">No response is waiting for approval</td>
+                    </tr>
+                </tbody>
+            </table>
+        </uib-tab>
+
         <uib-tab heading="Response history ({{$vm.history.length}})">
             <table class="table table-hover wz-table">
                 <thead>
@@ -128,7 +176,7 @@
                             <span ng-if="action.contextType && action.contextType !== 'Case'">{{action.contextType}}</span>
                             <span ng-if="!action.contextType" class="text-muted">Agents page</span>
                         </td>
-                        <td class="text-muted">{{action.comment}}</td>
+                        <td class="text-muted">{{action.comment}}<span ng-if="action.reviewedBy"><br><small>Reviewed by {{action.reviewedBy}}</small></span></td>
                     </tr>
                     <tr ng-if="$vm.history.length === 0">
                         <td colspan="8" class="text-muted">No active response has been run yet</td>

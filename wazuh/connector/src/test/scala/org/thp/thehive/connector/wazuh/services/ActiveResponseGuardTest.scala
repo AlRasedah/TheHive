@@ -72,6 +72,32 @@ class ActiveResponseGuardTest extends Specification {
       g.checkValue(user, Some("jdoe")) must beSuccessfulTry
     }
 
+    "protect krbtgt and LocalSystem, also with a domain" in {
+      val g = guard()()
+      Seq("krbtgt", "KRBTGT", "CORP\\krbtgt", "krbtgt@corp.local", "corp\\Administrator", "administrator@CORP.LOCAL", "LocalSystem", "NT AUTHORITY\\SYSTEM")
+        .map(u => g.checkValue(user, Some(u)).isFailure) must contain(beTrue).foreach
+      g.checkValue(user, Some("CORP\\jdoe")) must beSuccessfulTry
+      g.checkValue(user, Some("jdoe@corp.local")) must beSuccessfulTry
+    }
+
+    "never block the address of the Wazuh server" in {
+      val manager = Seq(java.net.InetAddress.getByName("10.0.0.5"))
+      guard()().checkValue(ip, Some("10.0.0.5"), manager) must beFailedTry
+      guard()().checkValue(ip, Some("10.0.0.6"), manager) must beSuccessfulTry
+    }
+
+    "ask for a second analyst for every agent, high-impact commands and several agents" in {
+      val g = guard()()
+      g.needsApproval("firewall-drop", Nil, allAgents = true) must beSome
+      g.needsApproval("disable-account", Seq("001"), allAgents = false) must beSome
+      g.needsApproval("restart-wazuh", Seq("001"), allAgents = false) must beSome
+      g.needsApproval("firewall-drop", Seq("001", "002"), allAgents = false) must beSome
+      g.needsApproval("firewall-drop", Seq("001"), allAgents = false) must beNone
+      val loose = guard("approval.commands" -> Seq.empty[String], "approval.aboveAgents" -> 5)()
+      loose.needsApproval("disable-account", Seq("001", "002"), allAgents = false) must beNone
+      loose.needsApproval("firewall-drop", Nil, allAgents = true) must beSome
+    }
+
     "limit the rate per organisation, and count only allowed responses" in {
       var now = 0L
       val g   = guard("maxPerWindow" -> 2, "window" -> "1 minute")(() => now)

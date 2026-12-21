@@ -138,10 +138,13 @@
 
     <!-- Step 3: result -->
     <div ng-if="$dialog.step === 'result'">
-        <div class="alert" ng-class="{'alert-success': $dialog.result.status === 'Success', 'alert-warning': $dialog.result.status === 'PartialFailure', 'alert-danger': $dialog.result.status === 'Failure'}">
-            <strong>{{$dialog.result.status}}</strong>: {{$dialog.result.result.message}}
+        <div class="alert" ng-class="{'alert-success': $dialog.result.status === 'Success', 'alert-warning': $dialog.result.status === 'PartialFailure', 'alert-danger': $dialog.result.status === 'Failure', 'alert-info': $dialog.result.status === 'PendingApproval'}">
+            <strong>{{$dialog.result.status === 'PendingApproval' ? 'Waiting for approval' : $dialog.result.status}}</strong>: {{$dialog.result.result.message}}
         </div>
-        <dl class="dl-horizontal ar-summary">
+        <p class="text-muted" ng-if="$dialog.result.status === 'PendingApproval'">
+            Nothing has been sent yet. Another analyst approves or rejects it from <em>Wazuh &gt; Waiting for approval</em>.
+        </p>
+        <dl class="dl-horizontal ar-summary" ng-if="$dialog.result.status !== 'PendingApproval'">
             <dt>Sent to</dt>
             <dd>{{$dialog.result.result.affectedAgents.join(', ') || 'none'}}</dd>
             <dt ng-if="$dialog.result.result.failedAgents.length">Failed</dt>
