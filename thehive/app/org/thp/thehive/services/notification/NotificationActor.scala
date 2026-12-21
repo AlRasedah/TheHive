@@ -73,6 +73,18 @@ class NotificationSrv @Inject() (
     } yield notifier
 }
 
+object NotificationActor {
+
+  /** TH4-001: notifiers a user's own setting may not use, even when it was saved before users were
+    * stopped from changing it: AppendToFile writes on the TheHive host, webhook sends case data to
+    * an endpoint. Organisation settings (organisation administrators) can still use them.
+    */
+  val notUserNotifiers: Set[String] = Set("appendtofile", "webhook")
+
+  def userAllowed(configs: Seq[NotificationConfig]): Seq[NotificationConfig] =
+    configs.filterNot(_.notifierConfig.getOptional[String]("name").exists(n => notUserNotifiers.contains(n.trim.toLowerCase)))
+}
+
 class NotificationActor @Inject() (
     configuration: Configuration,
     eventSrv: EventSrv,
@@ -207,7 +219,7 @@ class NotificationActor @Inject() (
                   .foreach {
                     case (user, Some(config)) =>
                       config.asOpt[Seq[NotificationConfig]].foreach { userConfig =>
-                        executeNotification(Some(user), userConfig, audit, context, obj, organisation)
+                        executeNotification(Some(user), NotificationActor.userAllowed(userConfig), audit, context, obj, organisation)
                       }
                     case _ =>
                   }

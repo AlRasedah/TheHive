@@ -41,6 +41,26 @@ class ConfigCtrlTest extends PlaySpecification with TestAppBuilder {
 
       app[TagSrv].freeTagColour must beEqualTo("#00FF00")
     }
+
+    "refuse a user's own notification setting (TH4-001)" in testApp { app =>
+      val body = Json.parse("""{"value": [{"delegate": false, "trigger": {"name": "AnyEvent"}, "notifier": {"name": "AppendToFile", "file": "/tmp/x"}}]}""")
+      Seq("notification", "Notification", " notification", "notification.x").foreach { path =>
+        val request = FakeRequest("PUT", s"/api/config/user/$path")
+          .withHeaders("user" -> "certuser@thehive.local")
+          .withJsonBody(body)
+        val result = app[ConfigCtrl].userSet(path)(request)
+        status(result) must equalTo(403).updateMessage(s => s"$path: $s\n${contentAsString(result)}")
+      }
+      ok
+    }
+
+    "still set other user settings" in testApp { app =>
+      val request = FakeRequest("PUT", "/api/config/user/organisation")
+        .withHeaders("user" -> "certuser@thehive.local")
+        .withJsonBody(Json.parse("""{"value": "cert"}"""))
+      val result = app[ConfigCtrl].userSet("organisation")(request)
+      status(result) must equalTo(200).updateMessage(s => s"$s\n${contentAsString(result)}")
+    }
 // TODO leave unused tests ?
 //
 //      "get user specific configuration" in testApp { app =>

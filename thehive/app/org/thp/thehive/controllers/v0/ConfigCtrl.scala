@@ -110,10 +110,22 @@ class ConfigCtrl @Inject() (
         }
       }
 
+  /** TH4-001: a user's own "notification" setting picks notifiers, such as AppendToFile (writes a
+    * file on the TheHive host) or a webhook. Any signed-in user could set it. Notifications are set
+    * by an organisation administrator (organisation configuration, manageConfig) instead.
+    */
+  private def isNotificationPath(path: String): Boolean = {
+    val first = path.trim.toLowerCase.split('.').headOption.getOrElse("")
+    first == "notification"
+  }
+
   def userSet(path: String): Action[AnyContent] =
     entrypoint("set user configuration item")
       .extract("value", FieldsParser.json.on("value"))
       .auth { implicit request =>
+        if (isNotificationPath(path))
+          Failure(AuthorizationError("Notifications are set by an organisation administrator, not in user settings"))
+        else {
         val config = appConfig.context(userConfigContext).item[JsValue](path, "")
         logger.info(s"user config value set: $path ${request.body("value")}")
         config.setJson(request, request.body("value")).map { _ =>
@@ -124,6 +136,7 @@ class ConfigCtrl @Inject() (
               "value"        -> config.getJson(request)
             )
           )
+        }
         }
       }
 

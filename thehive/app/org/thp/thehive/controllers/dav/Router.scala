@@ -2,10 +2,10 @@ package org.thp.thehive.controllers.dav
 
 import akka.stream.scaladsl.StreamConverters
 import akka.util.ByteString
-import org.thp.scalligraph.EntityIdOrName
+import org.thp.scalligraph.NotFoundError
 import org.thp.scalligraph.controllers.{Entrypoint, FieldsParser}
-import org.thp.scalligraph.models.Database
-import org.thp.thehive.models.Permissions
+import org.thp.scalligraph.models.{Database, Entity}
+import org.thp.thehive.models.{Attachment, Permissions}
 import org.thp.thehive.services.AttachmentSrv
 import play.api.Logger
 import play.api.http.{HttpEntity, Status, Writeable}
@@ -15,7 +15,7 @@ import play.api.routing.SimpleRouter
 import play.api.routing.sird._
 
 import javax.inject.{Inject, Singleton}
-import scala.util.Success
+import scala.util.{Failure, Success, Try}
 import scala.util.matching.Regex
 import scala.xml.{Node, NodeSeq}
 
@@ -32,8 +32,8 @@ class Router @Inject() (entrypoint: Entrypoint, vfs: VFS, db: Database, attachme
   override def routes: Routes = {
     case OPTIONS(_)                                       => options()
     case PROPFIND(request)                                => dav(request.path)
-    case GET(p"/cases/$caseId/observables/$attachmentId") => downloadFile(attachmentId)
-    case GET(p"/cases/$caseId/tasks/$attachmentId")       => downloadFile(attachmentId)
+    case GET(p"/cases/$caseId/observables/$attachmentId") => downloadFile(caseId, "observables", attachmentId)
+    case GET(p"/cases/$caseId/tasks/$attachmentId")       => downloadFile(caseId, "tasks", attachmentId)
     case HEAD(request)                                    => head(request.path)
     case _                                                => debug()
   }
@@ -100,10 +100,18 @@ class Router @Inject() (entrypoint: Entrypoint, vfs: VFS, db: Database, attachme
 
   val rangeExtract: Regex = "^bytes=(\\d+)-(\\d+)?$".r
 
-  def downloadFile(id: String): Action[AnyContent] =
+  /** TH4-003: the attachment is looked up under the case in the path, through the caller's
+    * organisation (VFS.get), not by its ID alone. An attachment of another organisation's case, or
+    * of another case, is "not found".
+    */
+  def downloadFile(caseId: String, kind: String, id: String): Action[AnyContent] =
     entrypoint("download attachment")
-      .authPermittedRoTransaction(db, Permissions.accessTheHiveFS) { request => implicit graph =>
-        attachmentSrv.getOrFail(EntityIdOrName(id)).map { attachment =>
+      .authPermittedRoTransaction(db, Permissions.accessTheHiveFS) { implicit request => implicit graph =>
+        vfs
+          .get(List("cases", caseId, kind, id))
+          .collectFirst { case AttachmentResource(attachment, _) => attachment }
+          .fold[Try[Attachment with Entity]](Failure(NotFoundError(s"Attachment $id not found")))(Success(_))
+          .map { attachment =>
           val range = request.headers.get("Range")
           range match {
             case Some(rangeExtract(from, maybeTo)) =>

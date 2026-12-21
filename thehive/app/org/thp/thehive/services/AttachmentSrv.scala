@@ -12,8 +12,9 @@ import org.thp.scalligraph.services.{StorageSrv, VertexSrv}
 import org.thp.scalligraph.traversal.TraversalOps._
 import org.thp.scalligraph.traversal.{Graph, Traversal}
 import org.thp.scalligraph.utils.Hasher
-import org.thp.thehive.models.Attachment
+import org.thp.thehive.models._
 import org.thp.thehive.services.AttachmentOps._
+import org.thp.thehive.services.UserOps._
 import play.api.Configuration
 
 import java.io.InputStream
@@ -98,7 +99,21 @@ object AttachmentOps {
   implicit class AttachmentOpsDefs(traversal: Traversal.V[Attachment]) {
     def getByAttachmentId(attachmentId: String): Traversal.V[Attachment] = traversal.has(_.attachmentId, attachmentId)
 
-    def visible: Traversal.V[Attachment] = traversal // TODO
+    /** TH4-002: an attachment is visible only through something the caller's current organisation
+      * can see: an observable or a task log of that organisation (cases and alerts set
+      * organisationIds on both), or the avatar of a user the caller can see. Before this, every
+      * attachment was visible to every signed-in user of every organisation.
+      */
+    def visible(organisationSrv: OrganisationSrv)(implicit authContext: AuthContext): Traversal.V[Attachment] = {
+      val organisationId = organisationSrv.currentId(traversal.graph, authContext)
+      traversal.filter(
+        _.or(
+          _.in[ObservableAttachment].v[Observable].has(_.organisationIds, organisationId),
+          _.in[LogAttachment].v[Log].has(_.organisationIds, organisationId),
+          _.in[UserAttachment].v[User].visible
+        )
+      )
+    }
 
   }
 }
