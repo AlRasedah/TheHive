@@ -1,0 +1,58 @@
+{
+  "timestamp": "2026-12-12T09:15:42.381+0300",
+  "rule": {
+    "level": 14,
+    "description": "Possible credential dumping: LSASS memory access",
+    "id": "92657",
+    "mitre": {
+      "id": [
+        "T1003.001"
+      ],
+      "tactic": [
+        "Credential Access"
+      ],
+      "technique": [
+        "LSASS Memory"
+      ]
+    },
+    "frequency": 8,
+    "firedtimes": 1,
+    "groups": [
+      "windows",
+      "sysmon"
+    ],
+    "pci_dss": [
+      "11.4",
+      "10.2.4",
+      "10.2.5"
+    ],
+    "gdpr": [
+      "IV_35.7.d",
+      "IV_32.2"
+    ]
+  },
+  "agent": {
+    "id": "001",
+    "name": "dc-01",
+    "ip": "10.20.0.10"
+  },
+  "manager": {
+    "name": "wazuh-manager"
+  },
+  "id": "1765521001.101",
+  "full_log": "",
+  "predecoder": {
+    "program_name": "sshd",
+    "timestamp": "Dec 12 09:15:41",
+    "hostname": "web-01"
+  },
+  "decoder": {
+    "parent": "sshd",
+    "name": "sshd"
+  },
+  "data": {
+    "srcip": "185.220.101.45",
+    "dstuser": "svc-backup"
+  },
+  "location": "/var/log/auth.log"
+}

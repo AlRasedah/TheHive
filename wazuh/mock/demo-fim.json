@@ -1,0 +1,44 @@
+{
+  "timestamp": "2026-12-12T09:15:42.381+0300",
+  "rule": {
+    "level": 7,
+    "description": "Integrity checksum changed: /etc/passwd",
+    "id": "550",
+    "frequency": 8,
+    "firedtimes": 1,
+    "groups": [
+      "ossec",
+      "syscheck"
+    ],
+    "pci_dss": [
+      "11.4",
+      "10.2.4",
+      "10.2.5"
+    ],
+    "gdpr": [
+      "IV_35.7.d",
+      "IV_32.2"
+    ]
+  },
+  "agent": {
+    "id": "002",
+    "name": "db-01",
+    "ip": "10.20.1.20"
+  },
+  "manager": {
+    "name": "wazuh-manager"
+  },
+  "id": "1765521003.303",
+  "full_log": "",
+  "predecoder": {
+    "program_name": "sshd",
+    "timestamp": "Dec 12 09:15:41",
+    "hostname": "web-01"
+  },
+  "decoder": {
+    "parent": "sshd",
+    "name": "sshd"
+  },
+  "data": {},
+  "location": "/var/log/auth.log"
+}

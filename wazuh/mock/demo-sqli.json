@@ -1,0 +1,58 @@
+{
+  "timestamp": "2026-12-12T09:15:42.381+0300",
+  "rule": {
+    "level": 12,
+    "description": "Multiple web attacks from same source (SQL injection)",
+    "id": "100210",
+    "mitre": {
+      "id": [
+        "T1190"
+      ],
+      "tactic": [
+        "Initial Access"
+      ],
+      "technique": [
+        "Exploit Public-Facing Application"
+      ]
+    },
+    "frequency": 8,
+    "firedtimes": 1,
+    "groups": [
+      "web",
+      "attack"
+    ],
+    "pci_dss": [
+      "11.4",
+      "10.2.4",
+      "10.2.5"
+    ],
+    "gdpr": [
+      "IV_35.7.d",
+      "IV_32.2"
+    ]
+  },
+  "agent": {
+    "id": "003",
+    "name": "web-02",
+    "ip": "10.20.0.15"
+  },
+  "manager": {
+    "name": "wazuh-manager"
+  },
+  "id": "1765521002.202",
+  "full_log": "",
+  "predecoder": {
+    "program_name": "sshd",
+    "timestamp": "Dec 12 09:15:41",
+    "hostname": "web-01"
+  },
+  "decoder": {
+    "parent": "sshd",
+    "name": "sshd"
+  },
+  "data": {
+    "srcip": "45.155.205.233",
+    "url": "/products.php?id=1%27%20UNION%20SELECT"
+  },
+  "location": "/var/log/auth.log"
+}

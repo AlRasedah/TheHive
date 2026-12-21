@@ -1,0 +1,45 @@
+name: Build Al-Rasedah SOAR
+
+# Builds the server zip (backend and frontend) and keeps it as a downloadable artifact
+# on the workflow run page: Actions > Build Al-Rasedah SOAR > a run > Artifacts.
+on:
+  push:
+    branches: [ "claude/**", "main", "master", "develop" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "11"
+          cache: sbt
+
+      - uses: sbt/setup-sbt@v1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install frontend build tools
+        run: npm install -g grunt-cli bower
+
+      - name: Test the Wazuh connector
+        run: sbt -J-Xss4m -J-Xmx4g "thehiveWazuh/test"
+
+      - name: Build the server zip
+        run: sbt -J-Xss4m -J-Xmx4g "thehive/Universal/packageBin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: al-rasedah-soar
+          path: target/universal/*.zip
+          compression-level: 0
+          retention-days: 30
