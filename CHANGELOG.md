@@ -9,13 +9,24 @@ to continue on; the `claude/th4-phase*` branches stay for reference.
 ### Read this before upgrading
 
 - Nothing to do compared with the Phase 7 branch: the code is the same (the trees are identical
-  before this entry), plus the About page link below.
+  before this entry), plus the About page link and the image fix below.
 
 ### Added
 
 - About page: a **Source code** link to this repository, next to the TheHive Project credit and
   the AGPL-V3 link. AGPL section 13 asks a modified version used over a network to offer its
   source to its users.
+
+### Fixed
+
+- **The images had no `/data`**, the folder TheHive's entrypoint puts its database, index and
+  attachments in (`/data/db`, `/data/index`, `/data/files`). With a volume mounted there, Docker
+  made it owned by root, and TheHive, running as `thehive` (uid 1000), stopped with "Failed to
+  create directory /data/db for local storage". Both Dockerfiles (`package/docker/Dockerfile`,
+  `Dockerfile.stage`) now create `/data` owned by `thehive`, as the stock
+  `thehiveproject/thehive4` image did, with the same uid, so a volume made by the stock image
+  is still writable. Found by running the wazuh-thehive-soar stack on this image; the Phase 6
+  and 7 image checks started TheHive without a volume.
 
 ### Changed
 
@@ -35,6 +46,9 @@ to continue on; the `claude/th4-phase*` branches stay for reference.
 - The tree after step 4 is identical to `claude/ecstatic-dirac-qhx4xs`, and after step 5 to
   `claude/th4-phase7-179789602819954` (`git rev-parse <ref>^{tree}`), so the test results of the
   phases apply as they are: core 260, Wazuh 41, Cortex 20, MISP 8, client 13.
+- The image from `Dockerfile.stage`, with an empty named volume at `/data`, read-only root
+  file system and no capabilities, as wazuh-thehive-soar runs it: TheHive creates its database
+  and starts. Before the fix it stopped with the error above.
 
 ## TheHive 4 audit, Phase 7: what the audit's phased plan asked for beyond the findings (2026-12-21, unreleased)
 

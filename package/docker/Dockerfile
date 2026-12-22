@@ -30,12 +30,12 @@ FROM ${JRE_IMAGE}
 COPY --from=build-env /opt/thehive /opt/thehive
 RUN apt-get update && apt-get upgrade -y && apt-get clean && rm -rf /var/lib/apt/lists/* && \
   (userdel -r ubuntu 2>/dev/null || true) && groupadd -g 1000 thehive && useradd --system --uid 1000 --gid 1000 thehive && \
-  mkdir -p /etc/thehive /var/log/thehive && \
+  mkdir -p /etc/thehive /var/log/thehive /data && \
   cp /opt/thehive/conf/logback.xml /etc/thehive/logback.xml && \
   chown -R root:root /opt/thehive && \
   chmod -R a+rX,go-w /opt/thehive && chmod 755 /opt/thehive/bin/thehive /opt/thehive/bin/migrate /opt/thehive/bin/cloner && \
   touch /var/log/thehive/application.log && \
-  chown -R thehive:thehive /var/log/thehive /etc/thehive && \
+  chown -R thehive:thehive /var/log/thehive /etc/thehive /data && \
   chmod +x /opt/thehive/entrypoint
 USER thehive
 EXPOSE 9000
